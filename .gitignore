@@ -1,0 +1,17 @@
+# Python bytecode and virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+
+# Generated figure outputs (reproduced by src-code/reproduce_all_figures.py)
+figures/
+
+# Local caches and OS files
+supplemental_output/
+.supplemental-mplconfig/
+.pytest_cache/
+.DS_Store
+*.log

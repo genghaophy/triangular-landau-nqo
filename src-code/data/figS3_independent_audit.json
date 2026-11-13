@@ -1,0 +1,100 @@
+{
+  "audit": "Independent implementation checks; this does not certify Eq5/Eq6 agreement",
+  "source_path": "/Volumes/myprojs/nonlinear-quantum-oscillation/manuscript_triangular_nqo_v3/src-code/plot_figS3_nllk_zeeman_phase.py",
+  "source_sha256_before": "7e01a1651159ca306f9cdfd7721955c3f183fe6111e4ea71cb2fe8cfae508659",
+  "source_sha256_after": "7e01a1651159ca306f9cdfd7721955c3f183fe6111e4ea71cb2fe8cfae508659",
+  "source_unchanged": true,
+  "cache_path": "/Volumes/myprojs/nonlinear-quantum-oscillation/manuscript_triangular_nqo_v3/src-code/data/figS3_nllk_zeeman_cache.npz",
+  "cache_sha256": "dca5cdcb0759b734c24d2488aa917ce1c494f2c3c7e86e08a503e3bcc1f618ae",
+  "script_sha256": "16a298944739210d0304e60b7a881146cb17980b28a1c0f0b689e3656281a0b4",
+  "parameters": {
+    "mu": 8.94427190999916,
+    "lambda_w": 2e-05,
+    "N_LL": 100,
+    "full_state_count": 200,
+    "inverse_field": 0.95,
+    "gamma": 0.04
+  },
+  "eq5": {
+    "independent": "spin-major Hamiltonian and explicit alpha,beta,gamma sum",
+    "literal_value": 7.147563879498855e-05,
+    "source_contraction_value": 7.147563907278948e-05,
+    "absolute_difference": 2.778009349250696e-13,
+    "relative_difference": 3.886652006313336e-09,
+    "maximum_energy_difference": 2.6645352591003757e-14
+  },
+  "eq6": {
+    "independent": "literal manuscript Eq6 at phi=0, zeta=0; 24 harmonics",
+    "maximum_difference_all_six_cases": 0.014591380528522614
+  },
+  "cached_exact_midpoint_difference": 0.0,
+  "eq5_eq6_interior_comparison": [
+    {
+      "temperature": 0.0,
+      "gamma": 0.04,
+      "correlation": 0.9999556916854594,
+      "norm_ratio": 0.9999924221237545,
+      "relative_difference_norm": 0.009413672262996109
+    },
+    {
+      "temperature": 0.008,
+      "gamma": 0.04,
+      "correlation": 0.9999826197133763,
+      "norm_ratio": 0.9999646052925757,
+      "relative_difference_norm": 0.005895963486353041
+    },
+    {
+      "temperature": 0.016,
+      "gamma": 0.04,
+      "correlation": 0.9999995318650584,
+      "norm_ratio": 1.00000762903236,
+      "relative_difference_norm": 0.0009676543276358608
+    },
+    {
+      "temperature": 0.0,
+      "gamma": 0.025,
+      "correlation": 0.9999646954513444,
+      "norm_ratio": 0.9999915162223382,
+      "relative_difference_norm": 0.008402656469893511
+    },
+    {
+      "temperature": 0.0,
+      "gamma": 0.04,
+      "correlation": 0.9999556916854594,
+      "norm_ratio": 0.9999924221237545,
+      "relative_difference_norm": 0.009413672262996109
+    },
+    {
+      "temperature": 0.0,
+      "gamma": 0.065,
+      "correlation": 0.9999156744444845,
+      "norm_ratio": 0.9999614958359332,
+      "relative_difference_norm": 0.012986711905714723
+    }
+  ],
+  "thermal_quadrature": [
+    {
+      "temperature": 0.008,
+      "values": {
+        "48": 6.114497209823465e-05,
+        "96": 6.114505352071076e-05,
+        "192": 6.114505352071122e-05
+      },
+      "relative_48_to_192": 1.3316281837112857e-06
+    },
+    {
+      "temperature": 0.016,
+      "values": {
+        "48": 5.4087965062084586e-05,
+        "96": 5.409266585431092e-05,
+        "192": 5.409266585901758e-05
+      },
+      "relative_48_to_192": 8.69026670869459e-05
+    }
+  ],
+  "limitations": [
+    "The Eq5 implementation check is at one field with all 200 states.",
+    "Quadrature convergence is checked at one field for both nonzero temperatures.",
+    "The discrepancy is retained; no fit or convention change has been used to align curves."
+  ]
+}

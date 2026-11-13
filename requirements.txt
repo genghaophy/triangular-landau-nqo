@@ -1,0 +1,6 @@
+numpy>=1.24
+scipy>=1.10
+matplotlib>=3.7
+pymupdf>=1.23
+# Optional (only required by src-code/export_editable_pptx.py):
+# python-pptx>=0.6.21

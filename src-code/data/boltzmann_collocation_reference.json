@@ -1,0 +1,71 @@
+{
+  "w1": {
+    "complex": "I*(12*beta**3*eta**2 - 60*beta**3*eta + 80*beta**3 + 14*I*beta**2*eta**2 - 72*I*beta**2*eta + 90*I*beta**2 + 4*beta*eta**2 - 21*beta*eta + 25*beta + 3*I*eta + 5*I)/(8*(beta - I)*(beta + I)**2*(2*beta - I)**2*(2*beta + I))",
+    "real": "-(16*beta**4*eta**2 - 84*beta**4*eta + 100*beta**4 + 10*beta**2*eta**2 - 45*beta**2*eta + 75*beta**2 + 3*eta + 5)/(8*(beta**2 + 1)**2*(4*beta**2 + 1)**2)",
+    "imag": "beta*(12*beta**4*eta**2 - 60*beta**4*eta + 80*beta**4 + 17*beta**2*eta**2 - 87*beta**2*eta + 110*beta**2 + 2*eta**2 - 9*eta + 15)/(4*(beta**2 + 1)**2*(4*beta**2 + 1)**2)",
+    "beta0": "-(3*eta + 5)/8",
+    "eta0": "5*I*(16*beta**3 + 18*I*beta**2 + 5*beta + I)/(8*(beta - I)*(beta + I)**2*(2*beta - I)**2*(2*beta + I))",
+    "insertions": {
+      "equilibrium": "I*(eta - 1)*(6*beta**2*eta + 4*I*beta*eta + 5*I*beta - 3)/(8*(beta + I)**3*(2*beta + I)**2)",
+      "velocity": "-(beta*eta - 3*beta + I)/((beta - I)*(2*beta - I)**2)",
+      "D_first_drive": "0",
+      "D_second_drive": "0",
+      "Lorentz_first": "-I*beta*(eta - 1)*(18*beta**2*eta - 16*beta**2 + 12*I*beta*eta - 9*I*beta - 1)/(8*(beta - I)*(beta + I)**3*(2*beta + I)**2)",
+      "Lorentz_second": "beta*(8*beta**3*eta - 24*beta**3 + 18*I*beta**2*eta**2 - 34*I*beta**2*eta - 8*I*beta**2 - beta*eta + beta - 7*I*eta - I)/(8*(beta - I)*(beta + I)**3*(2*beta - I)**2)"
+    },
+    "insertions_beta0": {
+      "equilibrium": "-3*(eta - 1)/8",
+      "velocity": "-1",
+      "D_first_drive": "0",
+      "D_second_drive": "0",
+      "Lorentz_first": "0",
+      "Lorentz_second": "0"
+    }
+  },
+  "w2": {
+    "complex": "I*(12*beta**3*eta**2 - 72*beta**3*eta + 120*beta**3 + 14*I*beta**2*eta**2 - 86*I*beta**2*eta + 132*I*beta**2 + 4*beta*eta**2 - 25*beta*eta + 36*beta + 3*I*eta + 12*I)/(8*(beta - I)*(beta + I)**2*(2*beta - I)**2*(2*beta + I))",
+    "real": "-(16*beta**4*eta**2 - 100*beta**4*eta + 144*beta**4 + 10*beta**2*eta**2 - 55*beta**2*eta + 120*beta**2 + 3*eta + 12)/(8*(beta**2 + 1)**2*(4*beta**2 + 1)**2)",
+    "imag": "beta*(12*beta**4*eta**2 - 72*beta**4*eta + 120*beta**4 + 17*beta**2*eta**2 - 104*beta**2*eta + 162*beta**2 + 2*eta**2 - 11*eta + 24)/(4*(beta**2 + 1)**2*(4*beta**2 + 1)**2)",
+    "beta0": "-3*(eta + 4)/8",
+    "eta0": "3*I*(10*beta**3 + 11*I*beta**2 + 3*beta + I)/(2*(beta - I)*(beta + I)**2*(2*beta - I)**2*(2*beta + I))",
+    "insertions": {
+      "equilibrium": "I*(eta - 1)*(6*beta**2*eta + 4*I*beta*eta + 5*I*beta - 3)/(8*(beta + I)**3*(2*beta + I)**2)",
+      "velocity": "-5*(2*beta*eta - 8*beta + 3*I)/(8*(beta - I)*(2*beta - I)**2)",
+      "D_first_drive": "0",
+      "D_second_drive": "0",
+      "Lorentz_first": "-I*beta*(eta - 1)*(18*beta**2*eta - 20*beta**2 + 12*I*beta*eta - 15*I*beta + 1)/(8*(beta - I)*(beta + I)**3*(2*beta + I)**2)",
+      "Lorentz_second": "beta*(10*beta**3*eta - 40*beta**3 + 18*I*beta**2*eta**2 - 38*I*beta**2*eta - 25*I*beta**2 + beta*eta - beta - 11*I*eta - 4*I)/(8*(beta - I)*(beta + I)**3*(2*beta - I)**2)"
+    },
+    "insertions_beta0": {
+      "equilibrium": "-3*(eta - 1)/8",
+      "velocity": "-15/8",
+      "D_first_drive": "0",
+      "D_second_drive": "0",
+      "Lorentz_first": "0",
+      "Lorentz_second": "0"
+    }
+  },
+  "D": {
+    "complex": "I*(4*beta**3*eta - 16*beta**3 + 6*I*beta**2*eta - 18*I*beta**2 + 2*beta*eta - 5*beta - 2*I*eta - I)/(8*(beta - I)*(beta + I)**2*(2*beta - I)**2*(2*beta + I))",
+    "real": "-(8*beta**4*eta - 20*beta**4 - 15*beta**2 - 2*eta - 1)/(8*(beta**2 + 1)**2*(4*beta**2 + 1)**2)",
+    "imag": "beta*(4*beta**4*eta - 16*beta**4 + 7*beta**2*eta - 22*beta**2 - 3)/(4*(beta**2 + 1)**2*(4*beta**2 + 1)**2)",
+    "beta0": "(2*eta + 1)/8",
+    "eta0": "-I*(16*beta**3 + 18*I*beta**2 + 5*beta + I)/(8*(beta - I)*(beta + I)**2*(2*beta - I)**2*(2*beta + I))",
+    "insertions": {
+      "equilibrium": "0",
+      "velocity": "0",
+      "D_first_drive": "-I*(eta - 1)/(8*(beta + I)**2*(2*beta + I))",
+      "D_second_drive": "(3*beta + I*eta + 2*I)/(8*(beta - I)*(beta + I)**2)",
+      "Lorentz_first": "I*beta*(eta - 1)/(8*(beta - I)*(beta + I)**2*(2*beta + I))",
+      "Lorentz_second": "-beta*(6*beta**2 + I*beta*eta + 2*I*beta + 2*eta + 1)/(4*(beta - I)*(beta + I)**2*(2*beta - I)**2)"
+    },
+    "insertions_beta0": {
+      "equilibrium": "0",
+      "velocity": "0",
+      "D_first_drive": "(eta - 1)/8",
+      "D_second_drive": "(eta + 2)/8",
+      "Lorentz_first": "0",
+      "Lorentz_second": "0"
+    }
+  }
+}
