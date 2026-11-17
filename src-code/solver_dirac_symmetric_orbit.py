@@ -41,7 +41,7 @@ import matplotlib.patheffects as pe
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / 'src-code/data/fig1_landau_orbit_cache.npz'
 OUT = ROOT / 'figures/fig1_schematic'
-VERSION = 4
+VERSION = 5
 
 # Native APS PRL matched STIX serif typography
 plt.rcParams.update({
@@ -108,18 +108,79 @@ def landau(s, n_basis=100, lam=.025, mass=6., zeeman=-2., n_level=N_LEVEL):
     return energies, states, idx, np.kron(ex, np.eye(2)), np.kron(ey, np.eye(2))
 
 
+def eval_spinor_polar(vec, s, r, theta):
+    """Evaluate two-component symmetric-gauge spinor (m_g = 0) at polar coordinates (r, theta)."""
+    coeff = vec.reshape(-1, 2)
+    r_arr = np.asarray(r, dtype=float)
+    z = (r_arr / np.sqrt(2.0)) * np.exp(1j * s * theta) * 1j
+    base = np.exp(-0.25 * r_arr * r_arr) / np.sqrt(2.0 * np.pi)
+    psi0 = np.zeros_like(z, dtype=complex)
+    psi1 = np.zeros_like(z, dtype=complex)
+    for n in range(len(coeff)):
+        psi0 = psi0 + coeff[n, 0] * base
+        psi1 = psi1 + coeff[n, 1] * base
+        base = base * z / np.sqrt(n + 1)
+    return psi0, psi1
+
+
 def wavefunction(state, s, r, theta):
     """Spinor position density for the m_g = 0 symmetric-gauge basis."""
-    coeff = state.reshape(-1, 2)
-    z = r/np.sqrt(2)*np.exp(1j*s*theta)*1j
-    base = np.exp(-r*r/4)/np.sqrt(2*np.pi)
-    psi0 = np.zeros(r.shape, complex)
-    psi1 = np.zeros(r.shape, complex)
-    for n in range(len(coeff)):
-        psi0 += coeff[n, 0]*base
-        psi1 += coeff[n, 1]*base
-        base = base*z/np.sqrt(n+1)
-    return abs(psi0)**2+abs(psi1)**2
+    psi0, psi1 = eval_spinor_polar(state, s, r, theta)
+    return np.abs(psi0)**2 + np.abs(psi1)**2
+
+
+def chiral_streamline(state, s, theta, r_flat=3.22, lam=.025, mass=6.):
+    """Exact closed streamline r_flow(theta_r) of j_n^chiral(r) = -e Re[Psi^dagger (v Psi)]
+    anchored at r(pi/2) = r_flat (in units of ell_B, with e = hbar = v_F = 1).
+    """
+    n_orig = len(state) // 2
+    n_ext = n_orig + 4
+    psi_ext = np.zeros(2 * n_ext, dtype=complex)
+    psi_ext[:2 * n_orig] = state
+
+    a = np.diag(np.sqrt(np.arange(1, n_ext)), 1).astype(complex)
+    ad = a.conj().T
+    pp, pm = (np.sqrt(2.0) * ad, np.sqrt(2.0) * a) if s == 1 else (np.sqrt(2.0) * a, np.sqrt(2.0) * ad)
+    px, py = 0.5 * (pp + pm), (pp - pm) / (2j)
+    sx = np.array([[0, 1], [1, 0]], dtype=complex)
+    sy = np.array([[0, -1j], [1j, 0]], dtype=complex)
+    sz = np.diag([1.0, -1.0])
+    i_osc, i_spin = np.eye(n_ext, dtype=complex), np.eye(2, dtype=complex)
+
+    vx_op = np.kron(i_osc, sy) + np.kron(px, i_spin) / mass + 3.0 * lam * np.kron(px @ px - py @ py, sz)
+    vy_op = -np.kron(i_osc, sx) + np.kron(py, i_spin) / mass - 3.0 * lam * np.kron(px @ py + py @ px, sz)
+    vx_psi = vx_op @ psi_ext
+    vy_psi = vy_op @ psi_ext
+
+    def dr_dtheta(rv, tv):
+        p0, p1 = eval_spinor_polar(psi_ext, s, rv, tv)
+        vx0, vx1 = eval_spinor_polar(vx_psi, s, rv, tv)
+        vy0, vy1 = eval_spinor_polar(vy_psi, s, rv, tv)
+        jx = -np.real(np.conj(p0) * vx0 + np.conj(p1) * vx1)
+        jy = -np.real(np.conj(p0) * vy0 + np.conj(p1) * vy1)
+        jr = jx * np.cos(tv) + jy * np.sin(tv)
+        jt = -jx * np.sin(tv) + jy * np.cos(tv)
+        return float(rv * jr / jt)
+
+    n_steps = len(theta) - 1
+    th_loop = np.linspace(0.5 * np.pi, 2.5 * np.pi, n_steps + 1)
+    r_loop = np.empty(n_steps + 1, dtype=float)
+    r_loop[0] = r_flat
+    for k in range(n_steps):
+        tk = th_loop[k]
+        dt = th_loop[k + 1] - tk
+        rk = r_loop[k]
+        k1 = dr_dtheta(rk, tk)
+        k2 = dr_dtheta(rk + 0.5 * dt * k1, tk + 0.5 * dt)
+        k3 = dr_dtheta(rk + 0.5 * dt * k2, tk + 0.5 * dt)
+        k4 = dr_dtheta(rk + dt * k3, tk + dt)
+        r_loop[k + 1] = rk + (dt / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
+
+    th_wrapped = np.mod(th_loop[:-1], 2.0 * np.pi)
+    order = np.argsort(th_wrapped)
+    th_sorted = np.concatenate([th_wrapped[order], [th_wrapped[order[0]] + 2.0 * np.pi]])
+    r_sorted = np.concatenate([r_loop[:-1][order], [r_loop[:-1][order[0]]]])
+    return np.interp(theta, th_sorted, r_sorted)
 
 
 def tensor_channels(E, U, idx, ex, ey, angles, E0=2.3, broadening=.08):
@@ -173,7 +234,7 @@ def compute():
     R, T = np.hypot(X, Y), np.arctan2(Y, X)
     angles = np.linspace(0, 2*np.pi, 721)
     densities, channels, eigvals, tails = [], [], [], []
-    kF, ridge, A3k, A3r = [], [], [], []
+    kF, ridge, flow, A3k, A3r = [], [], [], [], []
     for s in (1, -1):
         E, U, idx, ex, ey = landau(s)
         state = U[:, idx]
@@ -183,10 +244,12 @@ def compute():
         tails.append(np.sum(abs(state.reshape(-1, 2)[-20:])**2))
         k = fermi_contour(E[idx], s, angles)
         rr = density_ridge(state, s, angles)
+        rf = chiral_streamline(state, s, angles)
         kbar = float(np.mean(k[:-1]))
         rbar = float(np.mean(rr[:-1]))
         kF.append(k)
         ridge.append(rr)
+        flow.append(rf)
         A3k.append(harmonics(k/kbar, angles))
         A3r.append(harmonics(rr/rbar, angles))
     channels = np.array(channels)
@@ -198,7 +261,7 @@ def compute():
                 channel_scales=scales,
                 r0_unwarped=r0_unwarped,
                 orbit_circle=np.array([r0_unwarped*np.cos(angles), r0_unwarped*np.sin(angles)]),
-                fermi_k=np.array(kF), ridge_r=np.array(ridge),
+                fermi_k=np.array(kF), ridge_r=np.array(ridge), flow_r=np.array(flow),
                 A3_k=np.array(A3k), A3_r=np.array(A3r),
                 hall_angle=np.deg2rad(30.), eigenvalues=np.array(eigvals),
                 basis_tail=np.array(tails), n_basis=100, lambda_w=.025,
@@ -320,12 +383,13 @@ def draw_rspace(ax, d, i, density_norm):
         ax.plot(r_ap*np.cos(a), r_ap*np.sin(a), 'o', ms=2.2 if j == 0 else 1.7, color=EVEN_COL, zorder=6)
     ax.plot(0, 0, 'o', ms=1.7, color=INK, zorder=6.5)
 
-    # Three tangential chiral circulation arrows along the three flat sides
+    # Three exact j_n^chiral streamline segments along the three flat sides
     clockwise = (i == 0)
-    r_arc = 3.30
+    rf = d['flow_r'][i]
     for base_deg in (90, 210, 330):
         a0, a1 = (base_deg + 22, base_deg - 22) if clockwise else (base_deg - 22, base_deg + 22)
         t_arc = np.deg2rad(np.linspace(a0, a1, 35))
+        r_arc = np.interp(np.mod(t_arc, 2*np.pi), th, rf)
         xj, yj = r_arc * np.cos(t_arc), r_arc * np.sin(t_arc)
         lw_c = 1.00 if base_deg == 90 else 0.80
         ms_c = 6.0 if base_deg == 90 else 5.0

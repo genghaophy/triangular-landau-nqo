@@ -3,7 +3,7 @@
 Simulation code, figure-reproduction scripts, and processed numerical datasets accompanying the manuscript:
 
 > **Nonlinear Quantum Oscillations from Triangular Landau Orbits**  
-> Hao Geng and Kaixiang Jia
+> H. Geng, G. Y. Qi, K. X. Jia, and L. Sheng
 
 This repository implements the length-gauge quantum Liouville theory, closed-form nonlinear Lifshitz--Kosevich (NLLK) analytics, self-consistent Born approximation (SCBA) disorder checks, semiclassical Boltzmann benchmarks, and real-space Peierls tight-binding simulations for both warped topological Dirac surface states ($\alpha\text{-Sn}(111)$) and spinless gated Bernal bilayer graphene.
 

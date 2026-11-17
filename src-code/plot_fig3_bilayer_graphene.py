@@ -2,21 +2,22 @@
 r"""
 Generate Single-Column 2x2 Figure 3 (`figures/fig3_bilayer_graphene.pdf` & `.svg`)
 for Gate-Switchable Purely Orbital Nonlinear Quantum Oscillations in Bernal Bilayer Graphene:
-  (a) Clean resonant K-valley Landau eigenstate probability density |\tilde{\Psi}(r)|^2
-      at +U_0, deformed into a real-space triangle (red dashed semiclassical orbit)
-      in unified crystal coordinates (x || zigzag, y || -armchair).
+  (a) Microscopic 4-sublattice Bernal AB-stacked bilayer graphene Peierls tight-binding
+      lattice schematic showing Layer 1 (+U_0/2, A_1, B_1) and Layer 2 (-U_0/2, A_2, B_2),
+      hopping parameters (\gamma_0, \gamma_1, \gamma_3), 3D spatial inversion center P,
+      and explicit crystal coordinate axes (x || zigzag, y || armchair, B || z).
   (b) Real-space 61,268-orbital tight-binding disk with a single central impurity at +U_0
-      in the identical crystal coordinate frame (x || zigzag, y || -armchair):
+      in the identical crystal coordinate frame (x || zigzag, y || armchair):
       normalized local density of states \tilde{\rho}_{imp}(r, E) and circulating triangular
       spectral orbital charge current vector field j(r, E) (quiver arrows).
-  (c) Valley-summed B_z-odd channel \tilde{\chi}_o(\Phi_0/\Phi) split vertically into
+  (c) Valley-summed B_z-odd channel \tilde{\chi}_o(\Phi_0/|\Phi|) split vertically into
       +U_0 (top, red), U_0=0 (middle, gray), and -U_0 (bottom, blue), comparing semi-transparent
       clean 2D Peierls tight-binding curves with independent 20-sample 2D multi-impurity
-      averages (solid black dots with Student-t 95% CI error bars), plus polar inset of \cos 3\phi at +U_0.
-  (d) Valley-summed B_z-even channel \tilde{\chi}_e(\Phi_0/\Phi) split vertically into
+      averages (solid black dots with +-1 SE error bars), plus polar inset of \cos 3\phi at +U_0.
+  (d) Valley-summed B_z-even channel \tilde{\chi}_e(\Phi_0/|\Phi|) split vertically into
       +U_0 (top, red), U_0=0 (middle, gray), and -U_0 (bottom, blue), comparing semi-transparent
       clean 2D Peierls tight-binding curves with independent 20-sample 2D multi-impurity
-      averages (solid black dots with Student-t 95% CI error bars), plus polar inset of \sin 3\phi at +U_0.
+      averages (solid black dots with +-1 SE error bars), plus polar inset of \sin 3\phi at +U_0.
 """
 from __future__ import annotations
 
@@ -31,8 +32,9 @@ import matplotlib
 import matplotlib.text
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import matplotlib.patheffects as pe
 from matplotlib.lines import Line2D
-from matplotlib.patches import FancyBboxPatch, Polygon
+from matplotlib.patches import Circle, FancyArrowPatch, FancyBboxPatch, Polygon
 import sys
 import numpy as np
 from scipy.interpolate import RegularGridInterpolator
@@ -93,7 +95,20 @@ def _bbox_crosses_rect_border(bt, br, tol=0.5):
     return False
 
 
-def check_overlaps(fig, main_axes=(), inset_axes=()):
+def _segments_strictly_cross(p1, p2, q1, q2, tol=1e-4) -> bool:
+    """Return True iff closed segments p1-p2 and q1-q2 intersect away from shared endpoints."""
+    for a in (p1, p2):
+        for b in (q1, q2):
+            if np.hypot(a[0] - b[0], a[1] - b[1]) < tol:
+                return False
+
+    def ccw(u, v, w):
+        return (w[1] - u[1]) * (v[0] - u[0]) > (v[1] - u[1]) * (w[0] - u[0])
+
+    return (ccw(p1, q1, q2) != ccw(p2, q1, q2)) and (ccw(p1, p2, q1) != ccw(p1, p2, q2))
+
+
+def check_overlaps(fig, main_axes=(), inset_axes=(), schem_ax=None, atom_circles=()):
     fig.canvas.draw()
     r = fig.canvas.get_renderer()
     texts = [t for t in fig.findobj(matplotlib.text.Text) if t.get_visible() and t.get_text().strip()]
@@ -116,51 +131,228 @@ def check_overlaps(fig, main_axes=(), inset_axes=()):
         for s, bt, _ in boxes:
             if _bbox_crosses_rect_border(bt, br):
                 spine_hits.append(s)
+    atom_hits = []
+    if schem_ax is not None and atom_circles:
+        for cx, cy, rad in atom_circles:
+            p0 = schem_ax.transData.transform((cx, cy))
+            p1 = schem_ax.transData.transform((cx + rad, cy))
+            rad_px = abs(p1[0] - p0[0])
+            for s, bt, t_ax in boxes:
+                if t_ax is schem_ax:
+                    # Closest point on rectangle bt to circle center p0
+                    qx = min(max(p0[0], bt.x0), bt.x1)
+                    qy = min(max(p0[1], bt.y0), bt.y1)
+                    if np.hypot(qx - p0[0], qy - p0[1]) < rad_px:
+                        atom_hits.append(s)
     W, H = fig.bbox.width, fig.bbox.height
     out = [s for s, b, _ in boxes if b.x0 < 0 or b.y0 < 0 or b.x1 > W or b.y1 > H]
     print("text overlaps:", bad if bad else "none",
           "| spine collisions:", spine_hits if spine_hits else "none",
           "| inset collisions:", inset_hits if inset_hits else "none",
+          "| atom collisions:", atom_hits if atom_hits else "none",
           "| outside canvas:", out if out else "none")
-    return len(bad) == 0 and len(spine_hits) == 0 and len(inset_hits) == 0 and len(out) == 0
+    return (len(bad) == 0 and len(spine_hits) == 0 and len(inset_hits) == 0
+            and len(atom_hits) == 0 and len(out) == 0)
 
 
-def draw_single_hexagon_axes(axa):
-    """Draw one clean graphene hexagon and explicit (x, y) crystal axes in the upper open band of Panel (a)."""
-    # Coordinate axes (x || zigzag horizontal, y || armchair vertical) in data coordinates
-    ox, oy = -1.25, 6.20
-    L_ax = 1.95
-    axa.plot([ox, ox + L_ax], [oy, oy], color=C_BLACK, lw=0.82, solid_capstyle="projecting", zorder=5)
-    axa.plot([ox, ox], [oy, oy + L_ax], color=C_BLACK, lw=0.82, solid_capstyle="projecting", zorder=5)
-    axa.annotate(
-        "", xy=(ox + L_ax + 0.18, oy), xytext=(ox + L_ax - 0.35, oy),
-        arrowprops=dict(arrowstyle="-|>,head_width=0.16,head_length=0.24", fc=C_BLACK, ec=C_BLACK, lw=0.82),
-        zorder=5
+def _draw_blg_atom(ax, xy, sub, r=0.056, z=8, faint=False, atom_log=None):
+    """Draw sublattice atom: A1/B2 open circles (non-dimer), B1/A2 filled circles (dimer)."""
+    x, y = float(xy[0]), float(xy[1])
+    c1 = "#DF7A7A" if faint else C_RED
+    c2 = "#60A5FA" if faint else C_BLUE
+    rim_lw = 0.90 if faint else 1.25
+    if sub == "A1":
+        patch = Circle((x, y), r, facecolor="#FFFFFF", edgecolor=c1, lw=rim_lw, zorder=z)
+    elif sub == "B1":
+        patch = Circle((x, y), r, facecolor=c1, edgecolor="#FFFFFF", lw=0.55, zorder=z)
+    elif sub == "A2":
+        patch = Circle((x, y), r, facecolor=c2, edgecolor="#FFFFFF", lw=0.55, zorder=z)
+    elif sub == "B2":
+        patch = Circle((x, y), r, facecolor="#FFFFFF", edgecolor=c2, lw=rim_lw, zorder=z)
+    else:
+        raise ValueError(f"Unknown sublattice {sub}")
+    ax.add_patch(patch)
+    if atom_log is not None:
+        atom_log.append((x, y, r * 1.04))
+
+
+def _draw_arrow(ax, p0, p1, color="#0F172A", lw=0.88, ms=4.6, z=6):
+    patch = FancyArrowPatch(
+        p0, p1, arrowstyle="-|>", mutation_scale=ms, linewidth=lw,
+        color=color, shrinkA=0.0, shrinkB=0.0, zorder=z
     )
-    axa.annotate(
-        "", xy=(ox, oy + L_ax + 0.18), xytext=(ox, oy + L_ax - 0.35),
-        arrowprops=dict(arrowstyle="-|>,head_width=0.16,head_length=0.24", fc=C_BLACK, ec=C_BLACK, lw=0.82),
-        zorder=5
-    )
-    axa.text(ox + L_ax + 0.30, oy, r"$x$", fontsize=6.2, color=C_BLACK, ha="left", va="center", zorder=6)
-    axa.text(ox, oy + L_ax + 0.26, r"$y$", fontsize=6.2, color=C_BLACK, ha="center", va="bottom", zorder=6)
+    ax.add_patch(patch)
+    return patch
 
-    # Single regular graphene hexagon (vertical armchair bonds || y, zigzag chains || x)
-    hx, hy = 4.85, 7.35
-    R_h = 1.45
-    angles = np.deg2rad(30.0 + 60.0 * np.arange(6))
-    vx = hx + R_h * np.cos(angles)
-    vy = hy + R_h * np.sin(angles)
 
-    # Subtle light fill inside the hexagon + crisp C-C bonds
-    axa.add_patch(Polygon(
-        np.column_stack([vx, vy]), closed=True,
-        facecolor=(1.0, 1.0, 1.0, 0.55), edgecolor="#334155", lw=0.92, zorder=4
-    ))
-    # Alternating A (k=0,2,4 -> red) and B (k=1,3,5 -> blue) sublattice sites
-    for k in range(6):
-        col = C_RED if (k % 2 == 0) else C_BLUE
-        axa.plot(vx[k], vy[k], "o", mfc=col, mec="white", ms=3.15, mew=0.42, zorder=5)
+def draw_blg_tb_panel_a(axa, atom_log):
+    """Draw Bernal AB-stacked bilayer graphene tight-binding hopping model + (x, y) crystal axes."""
+    axa.set_xlim(0.0, 3.68)
+    axa.set_ylim(0.0, 3.205)
+    axa.set_aspect("equal")
+    axa.axis("off")
+
+    a = 1.0
+    b = a / np.sqrt(3.0)
+    dz = 1.54
+    S = 0.84
+    ox, oy = 0.62, 1.46
+
+    def proj(x, y, z):
+        return np.array([ox + S * (x + 0.26 * y), oy + S * (0.42 * y + z)])
+
+    # Layer 1 (z = -dz/2, +U_0/2): 2 contiguous hexagons (x0 = 0.0, 1.0)
+    L1_polys_3d = []
+    L1_bonds_3d = set()
+    L1_atoms_3d = {}
+    for x0 in (0.0, 1.0):
+        verts = [
+            (x0, 0.0, "B1"),
+            (x0 + 0.5, -0.5 * b, "A1"),
+            (x0 + 1.0, 0.0, "B1"),
+            (x0 + 1.0, b, "A1"),
+            (x0 + 0.5, 1.5 * b, "B1"),
+            (x0, b, "A1"),
+        ]
+        L1_polys_3d.append([(vx, vy, -0.5 * dz) for vx, vy, _ in verts])
+        for vx, vy, sub in verts:
+            L1_atoms_3d[(round(vx, 5), round(vy, 5))] = sub
+        for i in range(6):
+            p1 = (round(verts[i][0], 5), round(verts[i][1], 5))
+            p2 = (round(verts[(i + 1) % 6][0], 5), round(verts[(i + 1) % 6][1], 5))
+            L1_bonds_3d.add(tuple(sorted([p1, p2])))
+
+    # Layer 2 (z = +dz/2, -U_0/2): 2 contiguous AB-stacked hexagons centered above A1 = (0, b), (1, b)
+    L2_polys_3d = []
+    L2_bonds_3d = set()
+    L2_atoms_3d = {}
+    for xc in (0.0, 1.0):
+        verts = [
+            (xc, 0.0, "A2"),
+            (xc + 0.5, 0.5 * b, "B2"),
+            (xc + 0.5, 1.5 * b, "A2"),
+            (xc, 2.0 * b, "B2"),
+            (xc - 0.5, 1.5 * b, "A2"),
+            (xc - 0.5, 0.5 * b, "B2"),
+        ]
+        L2_polys_3d.append([(vx, vy, +0.5 * dz) for vx, vy, _ in verts])
+        for vx, vy, sub in verts:
+            L2_atoms_3d[(round(vx, 5), round(vy, 5))] = sub
+        for i in range(6):
+            p1 = (round(verts[i][0], 5), round(verts[i][1], 5))
+            p2 = (round(verts[(i + 1) % 6][0], 5), round(verts[(i + 1) % 6][1], 5))
+            L2_bonds_3d.add(tuple(sorted([p1, p2])))
+
+    for poly3 in L1_polys_3d:
+        axa.add_patch(Polygon([proj(*p) for p in poly3], closed=True,
+                              facecolor="#FEF2F2", edgecolor="none", alpha=0.82, zorder=1.0))
+    for poly3 in L2_polys_3d:
+        axa.add_patch(Polygon([proj(*p) for p in poly3], closed=True,
+                              facecolor="#EFF6FF", edgecolor="none", alpha=0.84, zorder=1.5))
+
+    all_honeycomb_segs_2d = []
+    fg_g0_key = tuple(sorted([(round(1.0, 5), round(0.0, 5)), (round(1.5, 5), round(-0.5 * b, 5))]))
+    for p1, p2 in L1_bonds_3d:
+        q1, q2 = proj(p1[0], p1[1], -0.5 * dz), proj(p2[0], p2[1], -0.5 * dz)
+        all_honeycomb_segs_2d.append((q1, q2))
+        if tuple(sorted([p1, p2])) == fg_g0_key:
+            continue
+        axa.plot([q1[0], q2[0]], [q1[1], q2[1]], color="#E5989B", lw=0.85, zorder=2.5)
+
+    for p1, p2 in L2_bonds_3d:
+        q1, q2 = proj(p1[0], p1[1], +0.5 * dz), proj(p2[0], p2[1], +0.5 * dz)
+        all_honeycomb_segs_2d.append((q1, q2))
+        axa.plot([q1[0], q2[0]], [q1[1], q2[1]], color="#93C5FD", lw=0.85, zorder=2.8)
+
+    # Three representative hopping bonds (1 per parameter, 0 interior crossings)
+    pB1_fg = proj(0.0, 0.0, -0.5 * dz)
+    pA2_fg = proj(0.0, 0.0, +0.5 * dz)
+    axa.plot([pB1_fg[0], pA2_fg[0]], [pB1_fg[1], pA2_fg[1]], color="#475569", lw=1.70, zorder=4.5)
+
+    pA1_skew = proj(1.0, b, -0.5 * dz)
+    pB2_skew = proj(1.5, 0.5 * b, +0.5 * dz)
+    axa.plot([pA1_skew[0], pB2_skew[0]], [pA1_skew[1], pB2_skew[1]],
+             color="#0F172A", lw=1.42, ls=(0, (2.8, 1.8)), zorder=4.6)
+
+    pB1_g0 = proj(1.0, 0.0, -0.5 * dz)
+    pA1_g0 = proj(1.5, -0.5 * b, -0.5 * dz)
+    axa.plot([pB1_g0[0], pA1_g0[0]], [pB1_g0[1], pA1_g0[1]], color=C_RED, lw=1.75, zorder=4.7)
+
+    for name, seg in (("gamma_1 dimer", (pB1_fg, pA2_fg)), ("gamma_3 skew", (pA1_skew, pB2_skew))):
+        for q1, q2 in all_honeycomb_segs_2d:
+            if _segments_strictly_cross(seg[0], seg[1], q1, q2):
+                raise RuntimeError(f"Panel (a) {name} crossed a honeycomb bond!")
+
+    # Inversion center P at (0, 0, 0) on the highlighted dimer
+    pP = proj(0.0, 0.0, 0.0)
+    axa.plot(pP[0], pP[1], marker="D", ms=3.9, mfc="#FEF3C7", mec="#B45309", mew=0.95, zorder=9.0)
+    atom_log.append((float(pP[0]), float(pP[1]), 0.07))
+
+    fg_L1_set = {(round(0.0, 5), round(0.0, 5)), (round(1.0, 5), round(b, 5)),
+                 (round(1.0, 5), round(0.0, 5)), (round(1.5, 5), round(-0.5 * b, 5))}
+    fg_L2_set = {(round(0.0, 5), round(0.0, 5)), (round(1.5, 5), round(0.5 * b, 5))}
+
+    for (vx, vy), sub in L1_atoms_3d.items():
+        is_fg = (vx, vy) in fg_L1_set
+        _draw_blg_atom(axa, proj(vx, vy, -0.5 * dz), sub,
+                       r=0.064 if is_fg else 0.045, z=7.5 if is_fg else 5.5,
+                       faint=not is_fg, atom_log=atom_log)
+    for (vx, vy), sub in L2_atoms_3d.items():
+        is_fg = (vx, vy) in fg_L2_set
+        _draw_blg_atom(axa, proj(vx, vy, +0.5 * dz), sub,
+                       r=0.064 if is_fg else 0.045, z=8.0 if is_fg else 6.0,
+                       faint=not is_fg, atom_log=atom_log)
+
+    # Layer bias labels
+    axa.text(0.52, 2.86, r"Layer 2 ($-U_0/2$)", fontsize=6.5, fontweight="bold",
+             color=C_BLUE, ha="left", va="center")
+    axa.text(0.08, 0.20, r"Layer 1 ($+U_0/2$)", fontsize=6.5, fontweight="bold",
+             color=C_RED, ha="left", va="center")
+
+    # Dimer gamma_1, P, B_1, A_2 labels
+    axa.text(pP[0] - 0.13, pP[1], r"$\mathcal{P}$", fontsize=6.9, fontweight="bold",
+             color="#B45309", ha="right", va="center")
+    axa.text(pB1_fg[0] + 0.11, pP[1] + 0.22, r"$\gamma_1$", fontsize=7.0, fontweight="bold",
+             color="#475569", ha="left", va="center")
+    axa.text(pB1_fg[0] - 0.12, pB1_fg[1] - 0.02, r"$B_1$", fontsize=6.6, fontweight="bold",
+             color=C_RED, ha="right", va="center")
+    axa.text(pA2_fg[0] - 0.11, pA2_fg[1] - 0.08, r"$A_2$", fontsize=6.6, fontweight="bold",
+             color=C_BLUE, ha="right", va="top")
+
+    # Skew gamma_3, A_1, B_2 labels
+    mid_skew = 0.50 * (pA1_skew + pB2_skew)
+    axa.text(mid_skew[0] + 0.12, mid_skew[1] - 0.03, r"$\gamma_3$", fontsize=7.0, fontweight="bold",
+             color="#0F172A", ha="left", va="center")
+    axa.text(pA1_skew[0] - 0.06, pA1_skew[1] + 0.17, r"$A_1$", fontsize=6.6, fontweight="bold",
+             color=C_RED, ha="right", va="bottom")
+    axa.text(pB2_skew[0] + 0.12, pB2_skew[1] - 0.08, r"$B_2$", fontsize=6.6, fontweight="bold",
+             color=C_BLUE, ha="left", va="top")
+
+    # Intralayer gamma_0 right below highlighted front edge
+    mid_g0 = 0.50 * (pB1_g0 + pA1_g0)
+    axa.text(mid_g0[0] + 0.04, mid_g0[1] - 0.16, r"$\gamma_0$", fontsize=7.0, fontweight="bold",
+             color=C_RED, ha="center", va="top")
+
+    # Explicit 3D right-handed crystal coordinate triad (x || zigzag, y || armchair, B || z)
+    p_ax = np.array([2.60, 0.50])
+    p_x = p_ax + np.array([0.70, 0.0])
+    e_y_proj = np.array([0.26, 0.42]) / np.hypot(0.26, 0.42)
+    p_y = p_ax + 0.62 * e_y_proj
+    p_z = p_ax + np.array([0.0, 0.72])
+
+    _draw_arrow(axa, p_ax, p_x, color="#0F172A", lw=0.88, ms=4.5, z=6)
+    _draw_arrow(axa, p_ax, p_y, color="#0F172A", lw=0.88, ms=4.5, z=6)
+    _draw_arrow(axa, p_ax, p_z, color="#0F172A", lw=0.88, ms=4.5, z=6)
+    axa.plot(p_ax[0], p_ax[1], "o", mfc="#0F172A", mec="none", ms=1.8, zorder=7)
+
+    axa.text(p_x[0] + 0.06, p_x[1], r"$x$", fontsize=6.8, color="#0F172A", ha="left", va="center")
+    axa.text(0.5 * (p_ax[0] + p_x[0]) + 0.04, p_ax[1] - 0.10, "zigzag",
+             fontsize=5.4, color="#475569", ha="center", va="top")
+    axa.text(p_y[0] + 0.05, p_y[1] + 0.02, r"$y$", fontsize=6.8, color="#0F172A", ha="left", va="bottom")
+    axa.text(p_y[0] + 0.06, p_y[1] - 0.10, "armchair",
+             fontsize=5.4, color="#475569", ha="left", va="top")
+    axa.text(p_z[0], p_z[1] + 0.05, r"$\mathbf{B}\parallel z$", fontsize=6.2,
+             color="#0F172A", ha="center", va="bottom")
 
 
 def draw_polar_inset(fig, parent_ax, phi_c, prof_c, is_odd: bool):
@@ -298,42 +490,26 @@ def main():
     w_top = 0.292
     h_top = w_top * (3.42 / 3.08)
     y_top = 0.580
-    axa = fig.add_axes([0.130, y_top, w_top, h_top])
+    axa = fig.add_axes([0.025, 0.518, 0.455, 0.440])
     axb = fig.add_axes([0.595, y_top, w_top, h_top])
     axc = fig.add_axes([0.130, 0.108, 0.345, 0.346])
     axd = fig.add_axes([0.600, 0.108, 0.345, 0.346])
 
-    for ax, lbl, xl in ((axa, "(a)", -0.32), (axb, "(b)", -0.26), (axc, "(c)", -0.28), (axd, "(d)", -0.26)):
+    # Align (a) identically with (c) horizontally (x_fig = 0.0334) and (b) vertically (y_fig = y_top + 1.045*h_top)
+    x_fig_a = 0.130 - 0.28 * 0.345
+    y_fig_a = y_top + 1.045 * h_top
+    axa.text((x_fig_a - 0.025) / 0.455, (y_fig_a - 0.518) / 0.440, "(a)",
+             transform=axa.transAxes, fontsize=8.4, fontweight="bold",
+             va="bottom", ha="left", color="#0F172A")
+    for ax, lbl, xl in ((axb, "(b)", -0.26), (axc, "(c)", -0.28), (axd, "(d)", -0.26)):
         ax.text(xl, 1.045, lbl, transform=ax.transAxes, fontsize=8.4,
                 fontweight="bold", va="bottom", ha="left", color="#0F172A")
 
     # =========================================================================
-    # Panel (a): Clean single-valley resonant triangular Landau eigenstate
+    # Panel (a): Bernal AB bilayer tight-binding hopping model & (x, y) axes
     # =========================================================================
-    density_K = d_imp["density_a"] / np.max(d_imp["density_a"])
-    ext_a = float(np.max(np.abs(d_imp["X_a"])))
-    axa.set_facecolor(plt.get_cmap("YlGnBu")(0.0))
-    im_a = axa.imshow(
-        density_K, extent=(-ext_a, ext_a, -ext_a, ext_a), origin="lower",
-        cmap="YlGnBu", vmin=0.0, vmax=1.0, interpolation="bilinear", rasterized=True
-    )
-    axa.plot(*d_imp["orbit_a"], color=C_RED, lw=1.05, ls=(0, (2.8, 1.8)))
-    axa.set_aspect("equal")
-    axa.set_xlim(-7.8, 7.8)
-    axa.set_ylim(-5.6, 10.0)
-    axa.set_xticks([-5, 0, 5])
-    axa.set_yticks([-5, 0, 5])
-    axa.set_xlabel(r"$x/\ell_B$", labelpad=1.5)
-    axa.set_ylabel(r"$y/\ell_B$", labelpad=1.0)
-    axa.text(-6.9, 8.7, r"$+U_0$", va="top", ha="left", fontsize=6.1, color=C_BLACK, zorder=6)
-    draw_single_hexagon_axes(axa)
-
-    ca = fig.add_axes([0.130 + w_top + 0.011, y_top, 0.013, h_top])
-    cb_a = fig.colorbar(im_a, cax=ca, ticks=[0, 1])
-    cb_a.ax.tick_params(labelsize=5.8, length=1.8, width=0.55, pad=1.2)
-    cb_a.outline.set_linewidth(0.55)
-    cb_a.ax.text(0.5, 1.06, r"$|\tilde{\Psi}|^2$", transform=cb_a.ax.transAxes,
-                 ha="center", va="bottom", fontsize=6.2)
+    atom_log = []
+    draw_blg_tb_panel_a(axa, atom_log)
 
     # =========================================================================
     # Panel (b): Real-space single-impurity LDOS + circulating orbital current
@@ -408,7 +584,10 @@ def main():
         ylabel=r"$\tilde{\chi}_e$ ($B_z$-even)", is_odd=False, err_mult=1.0
     )
 
-    ok = check_overlaps(fig, main_axes=(axa, axb, axc, axd, ca, cb_ax), inset_axes=(ax_p_c, ax_p_d))
+    ok = check_overlaps(
+        fig, main_axes=(axb, axc, axd, cb_ax), inset_axes=(ax_p_c, ax_p_d),
+        schem_ax=axa, atom_circles=atom_log
+    )
     out_pdf = FIG_DIR / "fig3_bilayer_graphene.pdf"
     out_svg = FIG_DIR / "fig3_bilayer_graphene.svg"
     fig.savefig(out_pdf)

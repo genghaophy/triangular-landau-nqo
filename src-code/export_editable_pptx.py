@@ -1,532 +1,605 @@
 #!/usr/bin/env python3
 """
-Export all manuscript figures into an editable PowerPoint presentation:
-  manuscript_triangular_nqo/figures/editable_figures_manuscript_nqo.pptx
+Export all manuscript figures into a dual-mode editable PowerPoint presentation:
+  figures/editable_figures_manuscript_nqo.pptx
 
 Contents of the generated .pptx:
-  - Slide 1: Figure 1 built as 100% NATIVE, UNGROUPED PowerPoint DrawingML Vector Shapes
-             & Native Editable TextBoxes (every curve, petal, arrow, axis, and text label
-             can be clicked, dragged, recolored, or restyled directly upon opening!).
-  - Slides 2-5: All 4 main manuscript SVG figures (Fig. 1, Fig. 2, Fig. 3, Fig. 4) embedded
-             via the official Office Open XML <asvg:svgBlip> vector SVG extension (with
-             editable <text> preserved in the embedded SVG), so right-clicking -> "Convert to Shape"
-             (转换为形状 / 取消组合 Cmd+Shift+G) in PowerPoint converts any figure into native shapes.
+  - Slide 1: Figure 1 (4-column Flagship Mechanism, Option C + strict color discipline)
+             built as 100% NATIVE, PRE-UNGROUPED PowerPoint DrawingML Vector Shapes
+             & Native Editable Rich TextBoxes directly from `plot_fig1_landau_mechanism.py`.
+  - Slides 2-4: All 3 main manuscript SVG figures (Fig. 1, Fig. 2, Fig. 3) embedded
+             via the official Office Open XML <asvg:svgBlip> vector SVG extension, so
+             right-clicking -> "Convert to Shape (转换为形状 / 取消组合)" in PowerPoint
+             converts any figure into native shapes.
 """
+from __future__ import annotations
+
+from copy import copy
 import io
 from pathlib import Path
+import re
+import sys
+
 import numpy as np
 import matplotlib
-matplotlib.use('Agg')
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.colors import LinearSegmentedColormap, Normalize
+from matplotlib.patches import Polygon as MplPolygon, Circle as MplCircle, FancyArrowPatch
+from matplotlib.collections import LineCollection
+from matplotlib.text import Text as MplText
 
 from pptx import Presentation
-from pptx.util import Inches, Pt, Emu
+from pptx.util import Inches, Pt
 from pptx.dml.color import RGBColor
-from pptx.enum.text import PP_ALIGN
-from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.text import PP_ALIGN, MSO_ANCHOR, MSO_AUTO_SIZE
+from pptx.enum.shapes import MSO_SHAPE, MSO_CONNECTOR
+from pptx.enum.dml import MSO_LINE_DASH_STYLE
 from pptx.oxml import parse_xml
 from pptx.oxml.ns import nsdecls, qn
 from pptx.opc.package import Part
 from pptx.opc.packuri import PackURI
 
-ROOT = Path(__file__).resolve().parent.parent
-CACHE = ROOT / 'src-code' / 'data' / 'fig1_landau_orbit_cache.npz'
-FIG_DIR = ROOT / 'figures'
-OUT_PPTX = FIG_DIR / 'editable_figures_manuscript_nqo.pptx'
+SRC_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(SRC_DIR))
+import plot_fig1_landau_mechanism as fig1_mod
 
-# Colors matching plot_fig1_landau_mechanism.py
-INK_RGB = RGBColor(0x14, 0x1A, 0x24)
-MUTED_RGB = RGBColor(0x5A, 0x65, 0x75)
-AXIS_RGB = RGBColor(0xB8, 0xC4, 0xD4)
-BORDER_RGB = RGBColor(0xD0, 0xD7, 0xE2)
-GRID_RGB = RGBColor(0xE5, 0xEB, 0xF2)
-ODD_RGB = RGBColor(0xB5, 0x38, 0x1A)   # B_z-odd  (rust-crimson)
-EVEN_RGB = RGBColor(0x28, 0x1E, 0x68)  # B_z-even (deep indigo)
-KBASE_RGB = RGBColor(0xF8, 0xF1, 0xED)
-KLOBE_RGB = RGBColor(0xF5, 0xD4, 0xC6)
-WHITE_RGB = RGBColor(0xFF, 0xFF, 0xFF)
+ROOT = SRC_DIR.parent
+CACHE = ROOT / "src-code" / "data" / "fig1_landau_orbit_cache.npz"
+FIG_DIR = ROOT / "figures"
+OUT_PPTX = FIG_DIR / "editable_figures_manuscript_nqo.pptx"
 
-DENS_CMAP = LinearSegmentedColormap.from_list(
-    'dens_indigo', ['#FFFFFF', '#F2F1FA', '#D6D3EE', '#948EC9', '#4E4498', '#281E68'])
+LATEX_SYMBOL_MAP = {
+    r"\alpha": "α",
+    r"\beta": "β",
+    r"\gamma": "γ",
+    r"\delta": "δ",
+    r"\Delta": "Δ",
+    r"\Gamma": "Γ",
+    r"\theta": "θ",
+    r"\phi": "ϕ",
+    r"\varphi": "φ",
+    r"\chi": "χ",
+    r"\eta": "η",
+    r"\Psi": "Ψ",
+    r"\psi": "ψ",
+    r"\sigma": "σ",
+    r"\rho": "ρ",
+    r"\omega": "ω",
+    r"\pm": "±",
+    r"\mp": "∓",
+    r"\perp": "⊥",
+    r"\parallel": "∥",
+    r"\propto": "∝",
+    r"\times": "×",
+    r"\cdot": "·",
+    r"\langle": "⟨",
+    r"\rangle": "⟩",
+    r"\ell": "ℓ",
+    r"\sin": "sin",
+    r"\cos": "cos",
+}
 
 
-def mm(val):
+def mm(val: float) -> int:
     """Convert millimeters to EMU."""
     return int(round(val * 36000))
 
 
-def style_line(shape, color_rgb, width_pt=1.0, dash=None, arrow_end=False, arrow_start=False):
-    """Apply stroke color, width, dash pattern, and optional native PowerPoint arrowheads."""
-    shape.fill.background()
+def _rgba_to_rgb_alpha(rgba) -> tuple[RGBColor, float]:
+    r, g, b, a = matplotlib.colors.to_rgba(rgba)
+    return RGBColor(int(round(r * 255)), int(round(g * 255)), int(round(b * 255))), float(a)
+
+
+def _set_fill_alpha(shape, alpha: float) -> None:
+    if alpha >= 0.995:
+        return
+    val = int(round(max(0.0, min(1.0, alpha)) * 100000))
+    spPr = shape._element.spPr
+    solidFill = spPr.find(qn("a:solidFill"))
+    if solidFill is not None and len(solidFill) > 0:
+        color_el = solidFill[0]
+        for old in color_el.findall(qn("a:alpha")):
+            color_el.remove(old)
+        color_el.append(parse_xml(f'<a:alpha {nsdecls("a")} val="{val}"/>'))
+
+
+def _set_line_alpha(shape, alpha: float) -> None:
+    if alpha >= 0.995:
+        return
+    val = int(round(max(0.0, min(1.0, alpha)) * 100000))
+    spPr = shape._element.spPr
+    ln = spPr.find(qn("a:ln"))
+    if ln is not None:
+        solidFill = ln.find(qn("a:solidFill"))
+        if solidFill is not None and len(solidFill) > 0:
+            color_el = solidFill[0]
+            for old in color_el.findall(qn("a:alpha")):
+                color_el.remove(old)
+            color_el.append(parse_xml(f'<a:alpha {nsdecls("a")} val="{val}"/>'))
+
+
+def _apply_dash(shape, ls) -> None:
+    if ls is None or ls in ("-", "solid", "None", "none"):
+        return
     ln = shape.line
-    ln.color.rgb = color_rgb
-    ln.width = Pt(width_pt)
-    ln_el = ln._get_or_add_ln()
-    # Remove any existing prstDash / headEnd / tailEnd
-    for tag in ('a:prstDash', 'a:custDash', 'a:headEnd', 'a:tailEnd'):
+    if isinstance(ls, tuple):
+        _, on_off = ls
+        if on_off and len(on_off) >= 2 and on_off[0] <= 2.05 and on_off[1] >= 1.9:
+            ln.dash_style = MSO_LINE_DASH_STYLE.ROUND_DOT
+        else:
+            ln.dash_style = MSO_LINE_DASH_STYLE.DASH
+    elif ls in ("--", "dashed"):
+        ln.dash_style = MSO_LINE_DASH_STYLE.DASH
+    elif ls in (":", "dotted"):
+        ln.dash_style = MSO_LINE_DASH_STYLE.ROUND_DOT
+    elif ls in ("-.", "dashdot"):
+        ln.dash_style = MSO_LINE_DASH_STYLE.DASH_DOT
+
+
+def _set_arrowheads(shape, head: bool = False, tail: bool = True, size: str = "med") -> None:
+    ln_el = shape.line._get_or_add_ln()
+    for tag in ("a:headEnd", "a:tailEnd"):
         for old in ln_el.findall(qn(tag)):
             ln_el.remove(old)
-    if dash:
-        prst = parse_xml(f'<a:prstDash {nsdecls("a")} val="{dash}"/>')
-        ln_el.append(prst)
-    if arrow_start:
-        he = parse_xml(f'<a:headEnd {nsdecls("a")} type="triangle" w="med" len="med"/>')
-        ln_el.append(he)
-    if arrow_end:
-        te = parse_xml(f'<a:tailEnd {nsdecls("a")} type="triangle" w="med" len="med"/>')
-        ln_el.append(te)
+    if head:
+        ln_el.append(parse_xml(f'<a:headEnd {nsdecls("a")} type="triangle" w="{size}" len="{size}"/>'))
+    if tail:
+        ln_el.append(parse_xml(f'<a:tailEnd {nsdecls("a")} type="triangle" w="{size}" len="{size}"/>'))
 
 
-def style_filled_polygon(shape, fill_rgb, line_rgb=None, width_pt=1.0, alpha=1.0, dash=None):
-    """Apply solid fill (with optional transparency) and stroke to a closed freeform."""
-    if fill_rgb is not None:
-        shape.fill.solid()
-        shape.fill.fore_color.rgb = fill_rgb
-        if alpha < 1.0:
-            srgb = shape._element.find('.//' + qn('a:solidFill') + '/' + qn('a:srgbClr'))
-            if srgb is not None:
-                alpha_val = int(round(alpha * 100000))
-                srgb.append(parse_xml(f'<a:alpha {nsdecls("a")} val="{alpha_val}"/>'))
-    else:
-        shape.fill.background()
-
-    if line_rgb is not None and width_pt > 0:
-        shape.line.color.rgb = line_rgb
-        shape.line.width = Pt(width_pt)
-        if dash:
-            ln_el = shape.line._get_or_add_ln()
-            ln_el.append(parse_xml(f'<a:prstDash {nsdecls("a")} val="{dash}"/>'))
-    else:
-        shape.line.fill.background()
+def _strip_group_braces(s: str, pos: int) -> tuple[str, int]:
+    if pos < len(s) and s[pos] == "{":
+        depth = 1
+        j = pos + 1
+        while j < len(s) and depth > 0:
+            if s[j] == "{":
+                depth += 1
+            elif s[j] == "}":
+                depth -= 1
+            j += 1
+        return s[pos + 1 : j - 1], j
+    if pos < len(s) and s[pos] == "\\":
+        m = re.match(r"\\[A-Za-z]+", s[pos:])
+        if m:
+            tok = m.group(0)
+            return LATEX_SYMBOL_MAP.get(tok, tok[1:]), pos + len(tok)
+    if pos < len(s):
+        return s[pos], pos + 1
+    return "", pos
 
 
-def add_polyline_mm(slide, pts_mm, close=False):
-    """Build a native PowerPoint Freeform shape from a sequence of (x_mm, y_mm) coordinates."""
-    pts_emu = [(mm(x), mm(y)) for x, y in pts_mm]
-    x0, y0 = pts_emu[0]
-    fb = slide.shapes.build_freeform(x0, y0)
-    fb.add_line_segments(pts_emu[1:], close=close)
-    return fb.convert_to_shape()
+def _clean_latex_fragment(frag: str) -> str:
+    t = frag.replace(r"\,", " ").replace(r"\!", "").replace(r"\;", " ")
+    for cmd in (r"\mathrm", r"\text", r"\operatorname"):
+        t = re.sub(re.escape(cmd) + r"\{([^{}]*)\}", r"\1", t)
+    for k, v in sorted(LATEX_SYMBOL_MAP.items(), key=lambda kv: -len(kv[0])):
+        t = t.replace(k, v)
+    t = t.replace("{", "").replace("}", "")
+    return t
 
 
-def add_circle_mm(slide, cx_mm, cy_mm, r_mm, line_rgb= None, fill_rgb=None, width_pt=0.75, dash=None):
-    """Add a native PowerPoint oval/circle centered at (cx_mm, cy_mm)."""
-    shp = slide.shapes.add_shape(
-        MSO_SHAPE.OVAL, mm(cx_mm - r_mm), mm(cy_mm - r_mm), mm(2*r_mm), mm(2*r_mm))
-    style_filled_polygon(shp, fill_rgb=fill_rgb, line_rgb=line_rgb, width_pt=width_pt, dash=dash)
-    return shp
+def _parse_latex_runs(raw: str, default_bold: bool = False) -> list[tuple[str, bool, bool, bool, bool]]:
+    """Return list of (text, bold, italic, is_sub, is_sup) runs from Matplotlib string."""
+    if "$" not in raw:
+        return [(raw, default_bold, False, False, False)]
+
+    runs: list[tuple[str, bool, bool, bool, bool]] = []
+    parts = re.split(r"(\$[^$]+\$)", raw)
+    roman_words = {"sin", "cos", "Re", "Im", "net", "side", "loss", "Short", "Long", "damped", "low"}
+
+    for part in parts:
+        if not part:
+            continue
+        if not (part.startswith("$") and part.endswith("$")):
+            runs.append((part, default_bold, False, False, False))
+            continue
+
+        mstr = part[1:-1]
+        mstr = mstr.replace(r"\,", " ").replace(r"\!", "")
+        i = 0
+        while i < len(mstr):
+            if mstr.startswith(r"\mathbf", i) or mstr.startswith(r"\bm", i):
+                cmd_len = 7 if mstr.startswith(r"\mathbf", i) else 3
+                inner, i = _strip_group_braces(mstr, i + cmd_len)
+                runs.append((_clean_latex_fragment(inner), True, False, False, False))
+            elif mstr.startswith(r"\mathrm", i) or mstr.startswith(r"\text", i):
+                cmd_len = 7 if mstr.startswith(r"\mathrm", i) else 5
+                inner, i = _strip_group_braces(mstr, i + cmd_len)
+                runs.append((_clean_latex_fragment(inner), default_bold, False, False, False))
+            elif mstr[i] in ("_", "^"):
+                is_sub = mstr[i] == "_"
+                inner, i = _strip_group_braces(mstr, i + 1)
+                txt_clean = _clean_latex_fragment(inner)
+                is_it = bool(re.fullmatch(r"[A-Za-z]+", txt_clean)) and txt_clean not in roman_words and len(txt_clean) <= 2
+                runs.append((txt_clean, default_bold, is_it, is_sub, not is_sub))
+            elif mstr[i] == "\\":
+                m = re.match(r"\\[A-Za-z]+", mstr[i:])
+                if m:
+                    tok = m.group(0)
+                    mapped = LATEX_SYMBOL_MAP.get(tok, tok[1:])
+                    is_it = mapped in ("α", "β", "γ", "δ", "θ", "ϕ", "φ", "χ", "η", "σ", "ρ", "ω", "ℓ")
+                    runs.append((mapped, default_bold, is_it, False, False))
+                    i += len(tok)
+                else:
+                    runs.append((mstr[i], default_bold, False, False, False))
+                    i += 1
+            elif mstr[i].isalpha():
+                m = re.match(r"[A-Za-z]+", mstr[i:])
+                word = m.group(0)
+                is_it = word not in roman_words
+                runs.append((word, default_bold, is_it, False, False))
+                i += len(word)
+            else:
+                ch = "−" if mstr[i] == "-" else mstr[i]
+                runs.append((ch, default_bold, False, False, False))
+                i += 1
+    return [r for r in runs if r[0]]
 
 
-def add_rich_textbox(slide, x_mm, y_mm, w_mm, h_mm, runs_spec, align=PP_ALIGN.CENTER):
-    """
-    Add a zero-margin native PowerPoint TextBox with rich runs.
-    Each item in runs_spec is a dict:
-      {'text': str, 'size': float, 'color': RGBColor, 'bold': bool, 'italic': bool, 'sub': bool, 'sup': bool}
-    """
-    tb = slide.shapes.add_textbox(mm(x_mm), mm(y_mm), mm(w_mm), mm(h_mm))
+def build_slide1_native_fig1(prs: Presentation, d: dict) -> None:
+    """Convert the live 4-column Option-C Figure 1 into 100% native PowerPoint shapes & text."""
+    blank_layout = prs.slide_layouts[6]
+    slide = prs.slides.add_slide(blank_layout)
+
+    # Banner header
+    tb_hdr = slide.shapes.add_textbox(mm(10.0), mm(3.0), mm(234.0), mm(7.5))
+    tf_hdr = tb_hdr.text_frame
+    tf_hdr.word_wrap = False
+    p_hdr = tf_hdr.paragraphs[0]
+    p_hdr.alignment = PP_ALIGN.CENTER
+    r_hdr = p_hdr.add_run()
+    r_hdr.text = "Fig. 1 (Native Pre-Ungrouped PowerPoint Vector Shapes & Rich TextBoxes — Click Any Element to Edit Directly)"
+    r_hdr.font.name = "Arial"
+    r_hdr.font.size = Pt(10.5)
+    r_hdr.font.bold = True
+    r_hdr.font.color.rgb = RGBColor(0x52, 0x60, 0x71)
+
+    fig = fig1_mod.build_figure(d)
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    dpi = fig.dpi
+    fig_w_in, fig_h_in = fig.get_size_inches()
+
+    slide_w_in = prs.slide_width.inches
+    slide_h_in = prs.slide_height.inches
+    scale = min((slide_w_in - 0.55) / fig_w_in, (slide_h_in - 0.85) / fig_h_in)
+    x0_in = 0.5 * (slide_w_in - fig_w_in * scale)
+    y0_in = 0.48 + 0.5 * ((slide_h_in - 0.55) - fig_h_in * scale)
+
+    def disp_to_ppt(xy_disp: np.ndarray) -> np.ndarray:
+        pts = np.asarray(xy_disp, dtype=float)
+        single = pts.ndim == 1
+        if single:
+            pts = pts.reshape(1, 2)
+        x_ppt = x0_in + (pts[:, 0] / dpi) * scale
+        y_ppt = y0_in + (fig_h_in - (pts[:, 1] / dpi)) * scale
+        out = np.column_stack([x_ppt, y_ppt])
+        return out[0] if single else out
+
+    def add_poly(pts_ppt: np.ndarray, closed: bool, fc_rgba, ec_rgba, lw_pt: float, ls):
+        if len(pts_ppt) < 2:
+            return None
+        diffs = np.linalg.norm(np.diff(pts_ppt, axis=0), axis=1)
+        pts_ppt = pts_ppt[np.concatenate([[True], diffs > 1e-4])]
+        if len(pts_ppt) < 2:
+            return None
+
+        if not closed and len(pts_ppt) == 2:
+            conn = slide.shapes.add_connector(
+                MSO_CONNECTOR.STRAIGHT,
+                Inches(pts_ppt[0, 0]), Inches(pts_ppt[0, 1]),
+                Inches(pts_ppt[1, 0]), Inches(pts_ppt[1, 1]),
+            )
+            if ec_rgba is not None and ec_rgba[3] > 0.01 and lw_pt > 0:
+                rgb_e, a_e = _rgba_to_rgb_alpha(ec_rgba)
+                conn.line.color.rgb = rgb_e
+                conn.line.width = Pt(lw_pt * scale)
+                _apply_dash(conn, ls)
+                _set_line_alpha(conn, a_e)
+            else:
+                conn.line.fill.background()
+            return conn
+
+        fb = slide.shapes.build_freeform(Inches(pts_ppt[0, 0]), Inches(pts_ppt[0, 1]))
+        fb.add_line_segments([(Inches(p[0]), Inches(p[1])) for p in pts_ppt[1:]], close=closed)
+        shp = fb.convert_to_shape()
+
+        if closed and fc_rgba is not None and fc_rgba[3] > 0.01:
+            rgb_f, a_f = _rgba_to_rgb_alpha(fc_rgba)
+            shp.fill.solid()
+            shp.fill.fore_color.rgb = rgb_f
+            _set_fill_alpha(shp, a_f)
+        else:
+            shp.fill.background()
+
+        if ec_rgba is not None and ec_rgba[3] > 0.01 and lw_pt > 0:
+            rgb_e, a_e = _rgba_to_rgb_alpha(ec_rgba)
+            shp.line.color.rgb = rgb_e
+            shp.line.width = Pt(lw_pt * scale)
+            _apply_dash(shp, ls)
+            _set_line_alpha(shp, a_e)
+        else:
+            shp.line.fill.background()
+        return shp
+
+    def add_text_artist(text_obj: MplText) -> None:
+        raw = text_obj.get_text()
+        if not text_obj.get_visible() or not raw or not raw.strip():
+            return
+        rb = MplText.get_window_extent(text_obj, renderer)
+        unrot = copy(text_obj)
+        unrot.set_rotation(0)
+        pb = MplText.get_window_extent(unrot, renderer)
+        if not np.isfinite([*rb.extents, *pb.extents]).all():
+            return
+        centre = disp_to_ppt(rb.get_points().mean(axis=0))
+        w_in = max(pb.width / dpi * scale * 1.12, 0.18)
+        h_in = max(pb.height / dpi * scale * 1.16, 0.14)
+        ha = text_obj.get_ha()
+        if ha == "left":
+            left_in = disp_to_ppt([rb.x0, rb.y0])[0]
+        elif ha == "right":
+            left_in = disp_to_ppt([rb.x1, rb.y0])[0] - w_in
+        else:
+            left_in = centre[0] - 0.5 * w_in
+        top_in = centre[1] - 0.5 * h_in
+
+        tb = slide.shapes.add_textbox(Inches(left_in), Inches(top_in), Inches(w_in), Inches(h_in))
+        tf = tb.text_frame
+        tf.auto_size = MSO_AUTO_SIZE.NONE
+        tf.word_wrap = False
+        tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = Pt(0)
+        tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+
+        props = text_obj.get_fontproperties()
+        wt = props.get_weight()
+        if isinstance(wt, str):
+            wt = matplotlib.font_manager.weight_dict.get(wt.lower(), 400)
+        is_bold = float(wt) >= 600
+        rgb_t, a_t = _rgba_to_rgb_alpha(matplotlib.colors.to_rgba(text_obj.get_color(), alpha=text_obj.get_alpha()))
+        fsize_pt = float(text_obj.get_fontsize()) * scale
+
+        p = tf.paragraphs[0]
+        p.alignment = {"left": PP_ALIGN.LEFT, "right": PP_ALIGN.RIGHT}.get(ha, PP_ALIGN.CENTER)
+        p.space_before = p.space_after = Pt(0)
+        for txt, b_flag, i_flag, sub_flag, sup_flag in _parse_latex_runs(raw, default_bold=is_bold):
+            run = p.add_run()
+            run.text = txt
+            run.font.name = "Times New Roman"
+            run.font.size = Pt(fsize_pt)
+            run.font.bold = bool(b_flag)
+            run.font.italic = bool(i_flag)
+            run.font.color.rgb = rgb_t
+            rPr = run._r.get_or_add_rPr()
+            if sub_flag or sup_flag:
+                rPr.set("baseline", "-26000" if sub_flag else "30000")
+            if a_t < 0.995:
+                sfill = rPr.find(qn("a:solidFill"))
+                if sfill is not None and len(sfill) > 0:
+                    sfill[0].append(parse_xml(f'<a:alpha {nsdecls("a")} val="{int(round(a_t * 100000))}"/>'))
+
+    # Figure-level divider & swatch lines
+    for fline in fig.lines:
+        if not fline.get_visible():
+            continue
+        xy = np.column_stack([fline.get_xdata(), fline.get_ydata()]).astype(float)
+        pts_ppt = disp_to_ppt(fline.get_transform().transform(xy))
+        rgba = matplotlib.colors.to_rgba(fline.get_color(), alpha=fline.get_alpha())
+        add_poly(pts_ppt, False, None, rgba, float(fline.get_linewidth()), fline.get_linestyle())
+
+    # Traverse each Axes in figure order
+    for ax in fig.axes:
+        if not ax.get_visible():
+            continue
+        bbox = ax.bbox
+
+        # 1. Raster density images (ax.images in Panel (a))
+        for im in ax.images:
+            ext = im.get_extent()  # [x0, x1, y0, y1]
+            xlim, ylim = ax.get_xlim(), ax.get_ylim()
+            fig_tmp = plt.figure(figsize=(2.2, 2.2), dpi=300)
+            ax_tmp = fig_tmp.add_axes([0, 0, 1, 1])
+            ax_tmp.axis("off")
+            ax_tmp.imshow(im.get_array(), extent=ext, origin=im.origin,
+                          cmap=im.get_cmap(), norm=im.norm, interpolation="bilinear")
+            ax_tmp.set_xlim(xlim)
+            ax_tmp.set_ylim(ylim)
+            buf = io.BytesIO()
+            fig_tmp.savefig(buf, format="png", dpi=300, facecolor="white")
+            plt.close(fig_tmp)
+            buf.seek(0)
+            p_tl = disp_to_ppt([bbox.x0, bbox.y1])
+            p_br = disp_to_ppt([bbox.x1, bbox.y0])
+            slide.shapes.add_picture(
+                buf, Inches(p_tl[0]), Inches(p_tl[1]),
+                Inches(p_br[0] - p_tl[0]), Inches(p_br[1] - p_tl[1]),
+            )
+
+        # 2. Spines (when ax.axison is True)
+        if ax.axison and ax.get_frame_on():
+            p_tl = disp_to_ppt([bbox.x0, bbox.y1])
+            p_br = disp_to_ppt([bbox.x1, bbox.y0])
+            sp0 = next(iter(ax.spines.values()))
+            rect = slide.shapes.add_shape(
+                MSO_SHAPE.RECTANGLE,
+                Inches(p_tl[0]), Inches(p_tl[1]),
+                Inches(p_br[0] - p_tl[0]), Inches(p_br[1] - p_tl[1]),
+            )
+            rect.fill.background()
+            rgb_s, a_s = _rgba_to_rgb_alpha(sp0.get_edgecolor())
+            rect.line.color.rgb = rgb_s
+            rect.line.width = Pt(float(sp0.get_linewidth()) * scale)
+            _set_line_alpha(rect, a_s)
+
+        # 3. Filled polygons & Circle nodes (before lines/arrows)
+        for patch in ax.patches:
+            if isinstance(patch, MplPolygon):
+                pts_ppt = disp_to_ppt(patch.get_transform().transform(patch.get_xy()))
+                add_poly(
+                    pts_ppt, True,
+                    patch.get_facecolor(), patch.get_edgecolor(),
+                    float(patch.get_linewidth()), patch.get_linestyle(),
+                )
+            elif isinstance(patch, MplCircle):
+                c_xy = patch.center
+                r_val = patch.radius
+                p_c = disp_to_ppt(patch.get_transform().transform(c_xy))
+                p_rx = disp_to_ppt(patch.get_transform().transform([c_xy[0] + r_val, c_xy[1]]))
+                r_in = abs(p_rx[0] - p_c[0])
+                oval = slide.shapes.add_shape(
+                    MSO_SHAPE.OVAL,
+                    Inches(p_c[0] - r_in), Inches(p_c[1] - r_in),
+                    Inches(2 * r_in), Inches(2 * r_in),
+                )
+                fc = patch.get_facecolor()
+                ec = patch.get_edgecolor()
+                lw = float(patch.get_linewidth())
+                if fc[3] > 0.01:
+                    rgb_f, a_f = _rgba_to_rgb_alpha(fc)
+                    oval.fill.solid()
+                    oval.fill.fore_color.rgb = rgb_f
+                    _set_fill_alpha(oval, a_f)
+                else:
+                    oval.fill.background()
+                if ec[3] > 0.01 and lw > 0:
+                    rgb_e, a_e = _rgba_to_rgb_alpha(ec)
+                    oval.line.color.rgb = rgb_e
+                    oval.line.width = Pt(lw * scale)
+                    _set_line_alpha(oval, a_e)
+                else:
+                    oval.line.fill.background()
+
+        # 4. LineCollections (e.g. Option C tapering & fading dissipative return path!)
+        for coll in ax.collections:
+            if isinstance(coll, LineCollection):
+                segs = coll.get_segments()
+                cols = coll.get_colors()
+                lws = coll.get_linewidths()
+                trans = coll.get_transform()
+                for idx_s, seg in enumerate(segs):
+                    pts_ppt = disp_to_ppt(trans.transform(seg))
+                    c_i = cols[idx_s % len(cols)] if len(cols) > 0 else (0, 0, 0, 1)
+                    lw_i = float(lws[idx_s % len(lws)]) if len(lws) > 0 else 1.0
+                    add_poly(pts_ppt, False, None, c_i, lw_i, "-")
+
+        # 5. Lines & point markers (ax.lines)
+        for line in ax.lines:
+            if not line.get_visible():
+                continue
+            xy = np.column_stack([line.get_xdata(), line.get_ydata()]).astype(float)
+            valid = np.isfinite(xy).all(axis=1)
+            ls = line.get_linestyle()
+            mk = line.get_marker()
+
+            # Point markers (e.g., vertex & origin dots)
+            if mk in ("o", ".") and ls in ("None", "none", "", " "):
+                ms_pt = float(line.get_markersize())
+                r_in = 0.5 * (ms_pt / 72.0) * scale
+                rgba_m = matplotlib.colors.to_rgba(line.get_markerfacecolor(), alpha=line.get_alpha())
+                rgb_m, a_m = _rgba_to_rgb_alpha(rgba_m)
+                for pt in xy[valid]:
+                    p_c = disp_to_ppt(line.get_transform().transform(pt))
+                    dot = slide.shapes.add_shape(
+                        MSO_SHAPE.OVAL,
+                        Inches(p_c[0] - r_in), Inches(p_c[1] - r_in),
+                        Inches(2 * r_in), Inches(2 * r_in),
+                    )
+                    dot.fill.solid()
+                    dot.fill.fore_color.rgb = rgb_m
+                    _set_fill_alpha(dot, a_m)
+                    dot.line.fill.background()
+                continue
+
+            # Split across NaNs (e.g., polar rose lobes)
+            nan_breaks = np.where(~valid)[0]
+            chunks = np.split(xy, nan_breaks)
+            rgba_l = matplotlib.colors.to_rgba(line.get_color(), alpha=line.get_alpha())
+            lw_l = float(line.get_linewidth())
+            for chunk in chunks:
+                c_valid = chunk[np.isfinite(chunk).all(axis=1)]
+                if len(c_valid) < 2:
+                    continue
+                pts_ppt = disp_to_ppt(line.get_transform().transform(c_valid))
+                add_poly(pts_ppt, False, None, rgba_l, lw_l, ls)
+
+        # 6. FancyArrowPatch arrows (straight, double-headed, and curved H_w arch)
+        for patch in ax.patches:
+            if isinstance(patch, FancyArrowPatch):
+                pos_ab = getattr(patch, "_posA_posB", None)
+                if pos_ab is None:
+                    continue
+                pA_disp = patch.get_transform().transform(pos_ab[0])
+                pB_disp = patch.get_transform().transform(pos_ab[1])
+                conn_style = patch.get_connectionstyle()
+                rad = getattr(conn_style, "rad", 0.0) if conn_style is not None else 0.0
+                if abs(rad) > 1e-4 and conn_style is not None:
+                    cpath = conn_style(pA_disp, pB_disp)
+                    verts_disp = cpath.interpolated(28).vertices
+                    pts_ppt = disp_to_ppt(verts_disp)
+                else:
+                    pts_ppt = disp_to_ppt(np.vstack([pA_disp, pB_disp]))
+
+                ec = patch.get_edgecolor()
+                if ec[3] < 0.01:
+                    ec = patch.get_facecolor()
+                lw_a = float(patch.get_linewidth()) or 1.0
+                shp_a = add_poly(pts_ppt, False, None, ec, lw_a, patch.get_linestyle())
+                if shp_a is not None:
+                    astyle = patch.get_arrowstyle()
+                    has_head = bool(getattr(astyle, "beginarrow", False) or getattr(astyle, "_beginarrow_head", False))
+                    has_tail = bool(getattr(astyle, "endarrow", True) or getattr(astyle, "_endarrow_head", True))
+                    sz = "med" if lw_a >= 1.15 else "sm"
+                    _set_arrowheads(shp_a, head=has_head, tail=has_tail, size=sz)
+
+        # 7. Axes texts
+        for txt in ax.texts:
+            add_text_artist(txt)
+
+    # Figure-level texts (headers, rose headers, swatch labels)
+    for ftxt in fig.texts:
+        add_text_artist(ftxt)
+
+    # Strip default Office drop shadows from all shapes
+    for shape in slide.shapes:
+        spPr = shape._element.find(qn("p:spPr"))
+        if spPr is not None:
+            for tag in ("a:effectLst", "a:effectDag"):
+                for old in spPr.findall(qn(tag)):
+                    spPr.remove(old)
+            spPr.append(parse_xml(f'<a:effectLst {nsdecls("a")}/>'))
+        style_el = shape._element.find(qn("p:style"))
+        if style_el is not None:
+            eref = style_el.find(qn("a:effectRef"))
+            if eref is not None:
+                eref.set("idx", "0")
+
+    plt.close(fig)
+
+
+def add_svg_slide(prs: Presentation, svg_path: Path, pdf_path: Path, png_fallback_path: Path, title_str: str) -> None:
+    """Embed a sanitized vector .svg via Office Open XML <asvg:svgBlip>."""
+    import pymupdf
+
+    blank_layout = prs.slide_layouts[6]
+    slide = prs.slides.add_slide(blank_layout)
+
+    tb = slide.shapes.add_textbox(mm(10.0), mm(3.0), mm(234.0), mm(7.5))
     tf = tb.text_frame
     tf.word_wrap = False
-    tf.margin_left = 0
-    tf.margin_right = 0
-    tf.margin_top = 0
-    tf.margin_bottom = 0
     p = tf.paragraphs[0]
-    p.alignment = align
-    for spec in runs_spec:
-        r = p.add_run()
-        r.text = spec['text']
-        r.font.name = spec.get('font', 'Times New Roman')
-        r.font.size = Pt(spec.get('size', 11.0))
-        r.font.color.rgb = spec.get('color', INK_RGB)
-        r.font.bold = spec.get('bold', False)
-        r.font.italic = spec.get('italic', False)
-        rPr = r._r.get_or_add_rPr()
-        if spec.get('sub'):
-            rPr.set('baseline', '-25000')
-        elif spec.get('sup'):
-            rPr.set('baseline', '30000')
-    return tb
+    p.alignment = PP_ALIGN.CENTER
+    r = p.add_run()
+    r.text = f'{title_str} — Right-Click Image in PowerPoint → "Convert to Shape (转换为形状 / 取消组合)" to Unpack SVG'
+    r.font.name = "Arial"
+    r.font.size = Pt(10.0)
+    r.font.bold = True
+    r.font.color.rgb = RGBColor(0x52, 0x60, 0x71)
 
-
-def render_density_png_bytes(xy, rho, density_norm):
-    """Render the smooth r-space density heatmap to a high-DPI PNG byte stream."""
-    fig = plt.figure(figsize=(2.2, 2.2), dpi=300)
-    ax = fig.add_axes([0, 0, 1, 1])
-    ax.axis('off')
-    lim = 4.82
-    half_px = 0.5 * (xy[1] - xy[0])
-    extent = [xy[0] - half_px, xy[-1] + half_px, xy[0] - half_px, xy[-1] + half_px]
-    ax.imshow(rho, extent=extent, origin='lower', cmap=DENS_CMAP,
-              norm=density_norm, interpolation='bilinear')
-    ax.set_xlim(-lim, lim)
-    ax.set_ylim(-lim, lim)
-    buf = io.BytesIO()
-    fig.savefig(buf, format='png', dpi=300, facecolor='white')
-    plt.close(fig)
-    buf.seek(0)
-    return buf
-
-
-def build_slide1_native_fig1(prs, d):
-    """
-    Build Slide 1: Figure 1 at 1.6x magnified physical scale on a spacious canvas
-    using 100% NATIVE PowerPoint vector shapes & editable text boxes!
-    """
-    blank_layout = prs.slide_layouts[6]
-    slide = prs.slides.add_slide(blank_layout)
-
-    # Use a 1.6x scale factor so that 85 mm x 118 mm becomes 136 mm x 188.8 mm centered on the slide
-    S = 1.55
-    OX = 22.0   # left offset in mm
-    OY = 12.0   # top offset in mm
-
-    def X(xm):
-        return OX + xm * S
-
-    def Y(ym):
-        return OY + ym * S
-
-    def L(lm):
-        return lm * S
-
-    def pt_s(p):
-        return p * 1.35
-
-    # Title banner at top of slide instructing user that everything is directly editable
-    add_rich_textbox(
-        slide, 10, 2.5, 160, 7,
-        [{'text': 'Fig. 1 (Native Editable PowerPoint Vector Shapes & TextBoxes — Click Any Element to Edit Directly)',
-          'size': 10.5, 'color': MUTED_RGB, 'bold': True, 'font': 'Arial'}],
-        align=PP_ALIGN.CENTER
-    )
-
-    W_MM, H_MM = 85.0, 122.0
-    pw_mm = 31.0
-    xk_mm = 2.5
-    xr_mm = 51.5
-    xb_mm = xk_mm + pw_mm
-    bw_mm = xr_mm - xb_mm
-
-    # Note: In matplotlib y goes bottom->top; in PowerPoint y goes top->bottom
-    y_top_mm = H_MM * (1.0 - 0.672) - pw_mm
-    y_mid_mm = H_MM * (1.0 - 0.392) - pw_mm
-    density_norm = Normalize(vmin=0.0, vmax=float(np.max(d['density'])) * 1.15)
-
-    # Column headers: (a) k-space, (b) r-space
-    add_rich_textbox(slide, X(0.5), Y(1.5), L(8), L(5),
-                     [{'text': '(a)', 'size': pt_s(9.6), 'bold': True, 'color': INK_RGB}], align=PP_ALIGN.LEFT)
-    add_rich_textbox(slide, X(xk_mm), Y(1.5), L(pw_mm + 2), L(5),
-                     [{'text': 'k', 'size': pt_s(9.4), 'bold': True, 'color': INK_RGB},
-                      {'text': '-space', 'size': pt_s(9.4), 'color': INK_RGB}], align=PP_ALIGN.CENTER)
-
-    add_rich_textbox(slide, X(xr_mm - 2.0), Y(1.5), L(8), L(5),
-                     [{'text': '(b)', 'size': pt_s(9.6), 'bold': True, 'color': INK_RGB}], align=PP_ALIGN.LEFT)
-    add_rich_textbox(slide, X(xr_mm), Y(1.5), L(pw_mm + 2), L(5),
-                     [{'text': 'r', 'size': pt_s(9.4), 'bold': True, 'color': INK_RGB},
-                      {'text': '-space', 'size': pt_s(9.4), 'color': INK_RGB}], align=PP_ALIGN.CENTER)
-
-    th = d['angle'][::2]  # 361 points for smooth native freeform curves
-
-    for i, ym_panel, b_sign in [(0, y_top_mm, '> 0'), (1, y_mid_mm, '< 0')]:
-        # Row header: B_z > 0 / B_z < 0
-        add_rich_textbox(
-            slide, X(32.5), Y(ym_panel - 4.8), L(20), L(4.5),
-            [{'text': 'B', 'size': pt_s(8.8), 'italic': True, 'color': INK_RGB},
-             {'text': 'z', 'size': pt_s(8.8), 'italic': True, 'sub': True, 'color': INK_RGB},
-             {'text': f' {b_sign}', 'size': pt_s(8.8), 'color': INK_RGB}],
-            align=PP_ALIGN.CENTER
-        )
-
-        # =====================================================================
-        # Left Panel: k-space (native PowerPoint shapes)
-        # =====================================================================
-        cx_k = xk_mm + 0.5 * pw_mm
-        cy_k = ym_panel + 0.5 * pw_mm
-        lim_k = 1.58
-        scale_k = (0.5 * pw_mm) / lim_k
-
-        def map_k(kx, ky):
-            return (X(cx_k + kx * scale_k), Y(cy_k - ky * scale_k))
-
-        # Panel border rectangle
-        rect_k = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, mm(X(xk_mm)), mm(Y(ym_panel)), mm(L(pw_mm)), mm(L(pw_mm)))
-        style_filled_polygon(rect_k, fill_rgb=WHITE_RGB, line_rgb=BORDER_RGB, width_pt=pt_s(0.50))
-
-        k_full = d['fermi_k'][i][::2]
-        kn = k_full / np.mean(d['fermi_k'][i][:-1])
-
-        # Protruding lobe fill polygon (where kn > 1)
-        kn_prot = np.maximum(kn, 1.0)
-        pts_prot = [map_k(r * np.cos(a), r * np.sin(a)) for r, a in zip(kn_prot, th)]
-        shp_prot = add_polyline_mm(slide, pts_prot, close=True)
-        style_filled_polygon(shp_prot, fill_rgb=KLOBE_RGB, line_rgb=None)
-
-        # Base Fermi contour fill polygon
-        pts_base = [map_k(r * np.cos(a), r * np.sin(a)) for r, a in zip(kn, th)]
-        shp_base = add_polyline_mm(slide, pts_base, close=True)
-        style_filled_polygon(shp_base, fill_rgb=KBASE_RGB, line_rgb=None)
-        # Re-add protruding lobe fill on top of base fill, then inner unit circle in KBASE_RGB
-        shp_prot2 = add_polyline_mm(slide, pts_prot, close=True)
-        style_filled_polygon(shp_prot2, fill_rgb=KLOBE_RGB, line_rgb=None)
-        add_circle_mm(slide, X(cx_k), Y(cy_k), L(1.0 * scale_k), line_rgb=None, fill_rgb=KBASE_RGB)
-
-        # Coordinate axes k_x, k_y (above fill!)
-        ax_hx = add_polyline_mm(slide, [map_k(-0.92*lim_k, 0), map_k(0.95*lim_k, 0)])
-        style_line(ax_hx, AXIS_RGB, width_pt=pt_s(0.58), arrow_end=True)
-        ax_vy = add_polyline_mm(slide, [map_k(0, -0.92*lim_k), map_k(0, 0.95*lim_k)])
-        style_line(ax_vy, AXIS_RGB, width_pt=pt_s(0.58), arrow_end=True)
-
-        if i == 0:
-            add_rich_textbox(slide, X(xk_mm + pw_mm - 5.2), Y(cy_k + 0.4), L(5.0), L(3.8),
-                             [{'text': 'k', 'size': pt_s(8.2), 'italic': True, 'color': MUTED_RGB},
-                              {'text': 'x', 'size': pt_s(8.2), 'italic': True, 'sub': True, 'color': MUTED_RGB}],
-                             align=PP_ALIGN.RIGHT)
-            add_rich_textbox(slide, X(cx_k + 0.6), Y(ym_panel + 0.4), L(5.0), L(3.8),
-                             [{'text': 'k', 'size': pt_s(8.2), 'italic': True, 'color': MUTED_RGB},
-                              {'text': 'y', 'size': pt_s(8.2), 'italic': True, 'sub': True, 'color': MUTED_RGB}],
-                             align=PP_ALIGN.LEFT)
-
-        # Dotted reference circle |k| = k_bar_F
-        add_circle_mm(slide, X(cx_k), Y(cy_k), L(1.0 * scale_k),
-                      line_rgb=MUTED_RGB, fill_rgb=None, width_pt=pt_s(0.55), dash='sysDot')
-
-        # Lorentz-shifted curve (B_z-even, indigo dashed — directly editable in PPT!)
-        kn_rot = 1.0 + 0.145 * np.sin(3.0 * th)
-        pts_rot = [map_k(r * np.cos(a), r * np.sin(a)) for r, a in zip(kn_rot, th)]
-        shp_rot = add_polyline_mm(slide, pts_rot, close=True)
-        style_line(shp_rot, EVEN_RGB, width_pt=pt_s(0.95), dash='dash')
-
-        # Equilibrium warped Fermi contour (B_z-odd, rust-crimson solid)
-        shp_fermi = add_polyline_mm(slide, pts_base, close=True)
-        style_line(shp_fermi, ODD_RGB, width_pt=pt_s(1.20))
-
-        # Three radial lobe arrows in k-space
-        apex0 = 0.0 if i == 0 else np.pi
-        for j, a in enumerate(apex0 + np.deg2rad([0, 120, 240])):
-            kk = float(np.interp(a % (2*np.pi), d['angle'], d['fermi_k'][i] / np.mean(d['fermi_k'][i][:-1])))
-            r_start = 0.58 if j == 0 else 0.72
-            arr_k = add_polyline_mm(slide, [map_k(r_start*np.cos(a), r_start*np.sin(a)),
-                                            map_k(kk*np.cos(a), kk*np.sin(a))])
-            style_line(arr_k, ODD_RGB, width_pt=pt_s(1.05 if j == 0 else 0.80), arrow_end=True)
-
-        # Tangential Lorentz advection arc arrow
-        t_lor = np.deg2rad(np.linspace(3, 35, 25) if i == 0 else np.linspace(177, 145, 25))
-        pts_lor = [map_k(1.24*np.cos(a), 1.24*np.sin(a)) for a in t_lor]
-        shp_lor = add_polyline_mm(slide, pts_lor)
-        style_line(shp_lor, EVEN_RGB, width_pt=pt_s(0.92), arrow_end=True)
-
-        # Origin dot
-        add_circle_mm(slide, X(cx_k), Y(cy_k), L(0.42), line_rgb=None, fill_rgb=INK_RGB)
-
-        # =====================================================================
-        # Central Bridge: +/- 90 deg geometric rotation
-        # =====================================================================
-        cx_b = xb_mm + 0.5 * bw_mm
-        cy_b = ym_panel + 0.5 * pw_mm
-        sc_b = (0.42 * bw_mm) / 1.15
-
-        def map_b(bx, by):
-            return (X(cx_b + bx * sc_b), Y(cy_b - by * sc_b))
-
-        cw = (i == 0)
-        x_init = 0.86 if cw else -0.86
-        ray_h = add_polyline_mm(slide, [map_b(0, 0), map_b(x_init, 0)])
-        style_line(ray_h, ODD_RGB, width_pt=pt_s(1.0), dash='dash')
-        add_circle_mm(slide, *map_b(x_init, 0), L(0.45), line_rgb=None, fill_rgb=ODD_RGB)
-
-        ray_v = add_polyline_mm(slide, [map_b(0, 0), map_b(0, -0.90)])
-        style_line(ray_v, EVEN_RGB, width_pt=pt_s(1.15), arrow_end=True)
-        add_circle_mm(slide, *map_b(0, 0), L(0.38), line_rgb=None, fill_rgb=INK_RGB)
-
-        t_br = np.deg2rad(np.linspace(0, -86, 25) if cw else np.linspace(180, 266, 25))
-        pts_br = [map_b(0.62*np.cos(a), 0.62*np.sin(a)) for a in t_br]
-        shp_br = add_polyline_mm(slide, pts_br)
-        style_line(shp_br, INK_RGB, width_pt=pt_s(0.88), arrow_end=True)
-
-        add_rich_textbox(slide, X(xb_mm), Y(cy_b - 9.2), L(bw_mm), L(4.2),
-                         [{'text': '−90°' if cw else '+90°', 'size': pt_s(8.6), 'color': INK_RGB}],
-                         align=PP_ALIGN.CENTER)
-
-        # =====================================================================
-        # Right Panel: r-space (background density PNG + native vector shapes)
-        # =====================================================================
-        cx_r = xr_mm + 0.5 * pw_mm
-        cy_r = ym_panel + 0.5 * pw_mm
-        lim_r = 4.82
-        scale_r = (0.5 * pw_mm) / lim_r
-
-        def map_r(rx, ry):
-            return (X(cx_r + rx * scale_r), Y(cy_r - ry * scale_r))
-
-        # Background density heatmap image
-        png_buf = render_density_png_bytes(d['xy'], d['density'][i], density_norm)
-        slide.shapes.add_picture(png_buf, mm(X(xr_mm)), mm(Y(ym_panel)), mm(L(pw_mm)), mm(L(pw_mm)))
-
-        # Panel border rectangle (unfilled)
-        rect_r = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, mm(X(xr_mm)), mm(Y(ym_panel)), mm(L(pw_mm)), mm(L(pw_mm)))
-        style_filled_polygon(rect_r, fill_rgb=None, line_rgb=BORDER_RGB, width_pt=pt_s(0.50))
-
-        # Coordinate axes x, y
-        ax_rx = add_polyline_mm(slide, [map_r(-0.92*lim_r, 0), map_r(0.95*lim_r, 0)])
-        style_line(ax_rx, AXIS_RGB, width_pt=pt_s(0.58), arrow_end=True)
-        ax_ry = add_polyline_mm(slide, [map_r(0, -0.92*lim_r), map_r(0, 0.95*lim_r)])
-        style_line(ax_ry, AXIS_RGB, width_pt=pt_s(0.58), arrow_end=True)
-
-        if i == 0:
-            add_rich_textbox(slide, X(xr_mm + pw_mm - 4.5), Y(cy_r + 0.4), L(4.2), L(3.8),
-                             [{'text': 'x', 'size': pt_s(8.2), 'italic': True, 'color': MUTED_RGB}],
-                             align=PP_ALIGN.RIGHT)
-            add_rich_textbox(slide, X(cx_r + 0.6), Y(ym_panel + 0.4), L(4.2), L(3.8),
-                             [{'text': 'y', 'size': pt_s(8.2), 'italic': True, 'color': MUTED_RGB}],
-                             align=PP_ALIGN.LEFT)
-
-        # Unwarped reference circle r_max^(0) = 2.7523 ell_B
-        r0_unw = float(d['r0_unwarped'])
-        add_circle_mm(slide, X(cx_r), Y(cy_r), L(r0_unw * scale_r),
-                      line_rgb=MUTED_RGB, fill_rgb=None, width_pt=pt_s(0.55), dash='sysDot')
-
-        # Warped Landau density ridge (white halo + deep indigo solid curve)
-        rr = d['ridge_r'][i][::2]
-        pts_ridge = [map_r(r * np.cos(a), r * np.sin(a)) for r, a in zip(rr, th)]
-        shp_halo = add_polyline_mm(slide, pts_ridge, close=True)
-        style_line(shp_halo, WHITE_RGB, width_pt=pt_s(1.90))
-        shp_ridge = add_polyline_mm(slide, pts_ridge, close=True)
-        style_line(shp_ridge, EVEN_RGB, width_pt=pt_s(1.20))
-
-        # Three radial apex arrows in r-space
-        for j, a in enumerate(np.deg2rad([270, 30, 150])):
-            r_ap = float(np.interp(a, d['angle'], d['ridge_r'][i]))
-            r_start = 1.55 if j == 0 else 1.95
-            arr_r = add_polyline_mm(slide, [map_r(r_start*np.cos(a), r_start*np.sin(a)),
-                                            map_r(r_ap*np.cos(a), r_ap*np.sin(a))])
-            style_line(arr_r, EVEN_RGB, width_pt=pt_s(1.05 if j == 0 else 0.80), arrow_end=True)
-
-        # Three tangential chiral current arcs along the three flat sides
-        r_arc = 3.30
-        for base_deg in (90, 210, 330):
-            a0, a1 = (base_deg + 22, base_deg - 22) if cw else (base_deg - 22, base_deg + 22)
-            t_arc = np.deg2rad(np.linspace(a0, a1, 25))
-            pts_arc = [map_r(r_arc*np.cos(a), r_arc*np.sin(a)) for a in t_arc]
-            shp_arc = add_polyline_mm(slide, pts_arc)
-            style_line(shp_arc, ODD_RGB, width_pt=pt_s(1.00 if base_deg == 90 else 0.82), arrow_end=True)
-
-        add_circle_mm(slide, X(cx_r), Y(cy_r), L(0.42), line_rgb=None, fill_rgb=INK_RGB)
-
-    # =========================================================================
-    # Mid-section Legend Swatches + Editable TextBoxes
-    # =========================================================================
-    def add_native_legend(xc_norm, y_norm, label_str, col_rgb, dashed=False):
-        ym = H_MM * (1.0 - y_norm)
-        x0 = (xc_norm - 0.175) * W_MM
-        x1 = (xc_norm - 0.115) * W_MM
-        sw = add_polyline_mm(slide, [(X(x0), Y(ym)), (X(x1), Y(ym))])
-        style_line(sw, col_rgb, width_pt=pt_s(1.25), dash='dash' if dashed else None)
-        add_rich_textbox(slide, X((xc_norm - 0.100)*W_MM), Y(ym - 2.0), L(24), L(4.0),
-                         [{'text': label_str, 'size': pt_s(8.2), 'color': col_rgb}],
-                         align=PP_ALIGN.LEFT)
-
-    add_native_legend(0.24, 0.360, 'Fermi contour', ODD_RGB, dashed=False)
-    add_native_legend(0.24, 0.328, 'Lorentz shift', EVEN_RGB, dashed=True)
-    add_native_legend(0.76, 0.360, 'Orbit density', EVEN_RGB, dashed=False)
-    add_native_legend(0.76, 0.328, 'Chiral current', ODD_RGB, dashed=False)
-
-    # Horizontal divider line
-    y_div_mm = H_MM * (1.0 - 0.298)
-    div_ln = add_polyline_mm(slide, [(X(0.04*W_MM), Y(y_div_mm)), (X(0.96*W_MM), Y(y_div_mm))])
-    style_line(div_ln, BORDER_RGB, width_pt=pt_s(0.65))
-
-    # =========================================================================
-    # Bottom Module: Polar Roses (c) and (d) as Independent Editable Petals!
-    # =========================================================================
-    y_hdr_pol = H_MM * (1.0 - 0.282)
-    add_rich_textbox(slide, X(0.5), Y(y_hdr_pol), L(8), L(4.5),
-                     [{'text': '(c)', 'size': pt_s(9.6), 'bold': True, 'color': INK_RGB}], align=PP_ALIGN.LEFT)
-    add_rich_textbox(slide, X(xk_mm), Y(y_hdr_pol), L(pw_mm), L(4.5),
-                     [{'text': 'B', 'size': pt_s(8.8), 'italic': True, 'color': ODD_RGB},
-                      {'text': 'z', 'size': pt_s(8.8), 'italic': True, 'sub': True, 'color': ODD_RGB},
-                      {'text': '-odd (cos 3ϕ)', 'size': pt_s(8.8), 'color': ODD_RGB}], align=PP_ALIGN.CENTER)
-
-    add_rich_textbox(slide, X(xr_mm - 2.0), Y(y_hdr_pol), L(8), L(4.5),
-                     [{'text': '(d)', 'size': pt_s(9.6), 'bold': True, 'color': INK_RGB}], align=PP_ALIGN.LEFT)
-    add_rich_textbox(slide, X(xr_mm), Y(y_hdr_pol), L(pw_mm), L(4.5),
-                     [{'text': 'B', 'size': pt_s(8.8), 'italic': True, 'color': EVEN_RGB},
-                      {'text': 'z', 'size': pt_s(8.8), 'italic': True, 'sub': True, 'color': EVEN_RGB},
-                      {'text': '-even (sin 3ϕ)', 'size': pt_s(8.8), 'color': EVEN_RGB}], align=PP_ALIGN.CENTER)
-
-    pw_pol_mm = 24.5
-    y_pol_mm = H_MM * (1.0 - 0.036) - pw_pol_mm
-    xk_pol_mm = xk_mm + 0.5 * (pw_mm - pw_pol_mm)
-    xr_pol_mm = xr_mm + 0.5 * (pw_mm - pw_pol_mm)
-    lim_p = 1.26
-    sc_p = (0.5 * pw_pol_mm) / lim_p
-
-    for mode, x0_p in [('odd', xk_pol_mm), ('even', xr_pol_mm)]:
-        cx_p = x0_p + 0.5 * pw_pol_mm
-        cy_p = y_pol_mm + 0.5 * pw_pol_mm
-
-        def map_p(px, py):
-            return (X(cx_p + px * sc_p), Y(cy_p - py * sc_p))
-
-        # Reference circles & crosshair axes
-        for r_ref in (0.5, 1.0):
-            add_circle_mm(slide, X(cx_p), Y(cy_p), L(r_ref * sc_p),
-                          line_rgb=GRID_RGB, fill_rgb=None, width_pt=pt_s(0.50))
-        ax_px = add_polyline_mm(slide, [map_p(-1.08, 0), map_p(1.08, 0)])
-        style_line(ax_px, AXIS_RGB, width_pt=pt_s(0.55))
-        ax_py = add_polyline_mm(slide, [map_p(0, -1.08), map_p(0, 1.08)])
-        style_line(ax_py, AXIS_RGB, width_pt=pt_s(0.55))
-
-        col = ODD_RGB if mode == 'odd' else EVEN_RGB
-        # Build each of the 6 lobes as an INDEPENDENT editable PowerPoint petal shape!
-        if mode == 'odd':
-            # cos(3 phi): centers at 0, 60, 120, 180, 240, 300 deg (width 60 deg = +/- 30 deg)
-            lobe_specs = [(c_deg, (k % 2 == 0)) for k, c_deg in enumerate((0, 60, 120, 180, 240, 300))]
-        else:
-            # sin(3 phi): centers at 30, 90, 150, 210, 270, 330 deg
-            lobe_specs = [(c_deg, (k % 2 == 0)) for k, c_deg in enumerate((30, 90, 150, 210, 270, 330))]
-
-        for c_deg, is_pos in lobe_specs:
-            t_lobe = np.deg2rad(np.linspace(c_deg - 30.0, c_deg + 30.0, 45))
-            r_lobe = np.abs(np.cos(3.0 * t_lobe) if mode == 'odd' else np.sin(3.0 * t_lobe))
-            pts_lobe = [map_p(r * np.cos(a), r * np.sin(a)) for r, a in zip(r_lobe, t_lobe)]
-            shp_lobe = add_polyline_mm(slide, pts_lobe, close=True)
-            if is_pos:
-                style_filled_polygon(shp_lobe, fill_rgb=col, line_rgb=col, width_pt=pt_s(1.22), alpha=0.22)
-            else:
-                style_filled_polygon(shp_lobe, fill_rgb=None, line_rgb=col, width_pt=pt_s(0.92), dash='dash')
-
-    # Bottom shared key
-    add_rich_textbox(
-        slide, X(10.0), Y(H_MM - 4.5), L(65.0), L(4.2),
-        [{'text': 'Solid lobe: +        Dashed lobe: −', 'size': pt_s(8.2), 'color': MUTED_RGB}],
-        align=PP_ALIGN.CENTER
-    )
-
-
-def add_svg_slide(prs, svg_path: Path, pdf_path: Path, png_fallback_path: Path, title_str: str):
-    """
-    Add a slide with an embedded vector SVG using Office Open XML <asvg:svgBlip>.
-    In PowerPoint (macOS/Windows), right-click -> "Convert to Shape" (转换为形状)
-    decomposes the SVG into native editable PowerPoint shapes and text!
-    """
-    blank_layout = prs.slide_layouts[6]
-    slide = prs.slides.add_slide(blank_layout)
-
-    add_rich_textbox(
-        slide, 10, 2.5, 160, 7,
-        [{'text': f'{title_str} — Right-Click Image in PowerPoint → "Convert to Shape (转换为形状 / 取消组合)" to Unpack SVG',
-          'size': 10.0, 'color': MUTED_RGB, 'bold': True, 'font': 'Arial'}],
-        align=PP_ALIGN.CENTER
-    )
-
-    # Fit image nicely inside (15 mm .. 165 mm) x (12 mm .. 198 mm)
-    import pymupdf
     doc = pymupdf.open(str(pdf_path))
     rect = doc[0].rect
     aspect = rect.width / rect.height
 
-    max_w_mm, max_h_mm = 155.0, 184.0
+    max_w_mm, max_h_mm = 236.0, 145.0
     if max_w_mm / aspect <= max_h_mm:
         w_mm = max_w_mm
         h_mm = w_mm / aspect
@@ -534,21 +607,22 @@ def add_svg_slide(prs, svg_path: Path, pdf_path: Path, png_fallback_path: Path, 
         h_mm = max_h_mm
         w_mm = h_mm * aspect
 
-    x_mm = 0.5 * (180.0 - w_mm)
-    y_mm = 12.0 + 0.5 * (max_h_mm - h_mm)
+    x_mm = 0.5 * (254.0 - w_mm)
+    y_mm = 13.0 + 0.5 * (max_h_mm - h_mm)
 
     pic = slide.shapes.add_picture(str(png_fallback_path), mm(x_mm), mm(y_mm), mm(w_mm), mm(h_mm))
 
-    # Attach the vector .svg binary part via <asvg:svgBlip> so PowerPoint treats it as a native vector SVG!
     svg_bytes = svg_path.read_bytes()
     package = slide.part.package
-    svg_partname = PackURI(f'/ppt/media/{svg_path.name}')
-    svg_part = Part(svg_partname, 'image/svg+xml', package, svg_bytes)
-    rId_svg = slide.part.relate_to(svg_part, 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image')
+    svg_partname = PackURI(f"/ppt/media/{svg_path.name}")
+    svg_part = Part(svg_partname, "image/svg+xml", package, svg_bytes)
+    rId_svg = slide.part.relate_to(
+        svg_part, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
+    )
 
-    blip = pic._element.find('.//' + qn('a:blip'))
+    blip = pic._element.find(".//" + qn("a:blip"))
     if blip is not None:
-        ext_lst = blip.find(qn('a:extLst'))
+        ext_lst = blip.find(qn("a:extLst"))
         if ext_lst is None:
             ext_lst = parse_xml(f'<a:extLst {nsdecls("a")}/>')
             blip.append(ext_lst)
@@ -557,42 +631,43 @@ def add_svg_slide(prs, svg_path: Path, pdf_path: Path, png_fallback_path: Path, 
             f'<asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" '
             f'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
             f'r:embed="{rId_svg}"/>'
-            f'</a:ext>'
+            f"</a:ext>"
         )
         ext_lst.append(svg_ext)
 
 
-def main():
+def main() -> None:
+    import pymupdf
+
     with np.load(CACHE, allow_pickle=False) as archive:
         d = dict(archive)
 
     prs = Presentation()
-    prs.slide_width = mm(180.0)
-    prs.slide_height = mm(205.0)
+    prs.slide_width = mm(254.0)
+    prs.slide_height = mm(165.0)
 
-    # 1. Slide 1: 100% Native Un-grouped PowerPoint Shapes & Editable TextBoxes for Figure 1
+    # 1. Slide 1: 100% Native Un-grouped PowerPoint Shapes & Editable Rich TextBoxes for Figure 1
     build_slide1_native_fig1(prs, d)
 
-    # 2. Embed vector SVGs for all 3 main-text figures on Slides 2-4
-    import pymupdf
+    # 2. Slides 2-4: Embed vector SVGs for all 3 main-text figures
     figs_info = [
-        (FIG_DIR / 'fig1_landau_mechanism.svg', FIG_DIR / 'fig1_landau_mechanism.pdf', 'Fig. 1 (Vector SVG)'),
-        (FIG_DIR / 'fig2_dirac_exp.svg', FIG_DIR / 'fig2_dirac_exp.pdf', 'Fig. 2 (Vector SVG)'),
-        (FIG_DIR / 'fig3_bilayer_graphene.svg', FIG_DIR / 'fig3_bilayer_graphene.pdf', 'Fig. 3 (Vector SVG)'),
+        (FIG_DIR / "fig1_landau_mechanism.svg", FIG_DIR / "fig1_landau_mechanism.pdf", "Fig. 1 (Vector SVG)"),
+        (FIG_DIR / "fig2_dirac_exp.svg", FIG_DIR / "fig2_dirac_exp.pdf", "Fig. 2 (Vector SVG)"),
+        (FIG_DIR / "fig3_bilayer_graphene.svg", FIG_DIR / "fig3_bilayer_graphene.pdf", "Fig. 3 (Vector SVG)"),
     ]
-    tmp_dir = Path('/tmp/pptx_svg_previews')
+    tmp_dir = Path("/tmp/pptx_svg_previews")
     tmp_dir.mkdir(parents=True, exist_ok=True)
     for svg_p, pdf_p, title in figs_info:
         if svg_p.exists() and pdf_p.exists():
-            png_p = tmp_dir / f'{pdf_p.stem}.png'
+            png_p = tmp_dir / f"{pdf_p.stem}.png"
             doc = pymupdf.open(str(pdf_p))
             doc[0].get_pixmap(dpi=300).save(str(png_p))
             add_svg_slide(prs, svg_p, pdf_p, png_p, title)
 
     OUT_PPTX.parent.mkdir(parents=True, exist_ok=True)
     prs.save(str(OUT_PPTX))
-    print(f'Successfully generated editable PowerPoint presentation: {OUT_PPTX} ({len(prs.slides)} slides)')
+    print(f"Successfully generated editable PowerPoint presentation: {OUT_PPTX} ({len(prs.slides)} slides)")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()
