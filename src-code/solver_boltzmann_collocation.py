@@ -15,7 +15,7 @@ from scipy.interpolate import CubicSpline
 
 
 def coefficients():
-    data = json.loads(Path(__file__).resolve().parent / 'data' / 'boltzmann_collocation_reference.json'.read_text())
+    data = json.loads((Path(__file__).resolve().parent / 'data' / 'boltzmann_collocation_reference.json').read_text())
     beta, eta = sp.symbols('beta eta', real=True)
     return {name: sp.lambdify((beta, eta), sp.sympify(row['complex'],
             locals={'beta': beta, 'eta': eta}), 'numpy') for name, row in data.items()}

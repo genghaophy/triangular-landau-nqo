@@ -413,7 +413,7 @@ def plot_waterfall_panel(
     for off in (+lane, 0.0, -lane):
         ax.axhline(off, color="#E2E8F0", lw=0.55, zorder=0)
 
-    peaks = find_peaks(yc_pos, distance=50, prominence=0.25)[0]
+    peaks = find_peaks(np.abs(yc_pos), distance=50, prominence=0.45)[0]
     for ip in peaks:
         xp = x_clean[ip]
         y_top_p = +lane + amp * yc_pos[ip]

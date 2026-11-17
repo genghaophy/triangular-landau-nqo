@@ -74,7 +74,7 @@ def _observables(N: int, invB: float, U: float,
             c, s = np.cos(phi), np.sin(phi)
             eta = c * ex_e + s * ey_e
             velocity = c * vx_e + s * vy_e
-            s1[j] += abs(B) / (2 * np.pi) * np.sum(
+            s1[j] += 0.5 * abs(B) * np.sum(
                 abs(velocity)**2 * np.outer(A, A))
             s2[j] += dipole_loop_sigma2(E, eta, B, MU, GAMMA)
     return s1, s2

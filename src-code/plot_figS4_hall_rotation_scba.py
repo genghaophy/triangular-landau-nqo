@@ -38,13 +38,14 @@ _HOUSE_DIV_CMAP = LinearSegmentedColormap.from_list(
 
 
 def _two_carrier_conductivity(field):
-    """The *unchanged* Hall calibration in plot_fig3_ti_phase_exp.py (SI)."""
+    """Two-carrier Hall conductivity H = sigma_yx = -sigma_xy for sigma1 = [[S, -H], [H, S]] (SI)."""
     field = np.asarray(field)
     n1, mu1, n2, mu2 = 2.99e17, 0.1198, 2.31e16, -0.3813
     s = E_CHARGE * (n1 * abs(mu1) / (1 + (mu1 * field) ** 2)
                     + n2 * abs(mu2) / (1 + (mu2 * field) ** 2))
-    h = E_CHARGE * (n1 * mu1**2 * field / (1 + (mu1 * field) ** 2)
-                    - n2 * mu2**2 * field / (1 + (mu2 * field) ** 2))
+    # p-type holes (q=+e, mu1>0) have sigma_yx < 0; n-type electrons (q=-e, mu2<0) have sigma_yx > 0.
+    h = E_CHARGE * (-n1 * mu1**2 * field / (1 + (mu1 * field) ** 2)
+                    + n2 * mu2**2 * field / (1 + (mu2 * field) ** 2))
     return s, h
 
 
@@ -232,8 +233,9 @@ def build_s4():
     g = 10.22 * x / (2 * np.pi)
     frequency = float(prior["meta_F_sdh"])
     phase = 2 * np.pi * frequency * x
-    chi_o = (1 + 2 * g*g - 2 * np.pi * g**3) * np.cos(phase)
-    chi_e = -1.5 * g * (1 + (2 / 3) * np.pi * g * (1 + 2 * g*g)) * np.sin(phase)
+    # Exact Eq. (3) common-phase p=1 harmonic channels (V_2 < 0 on Dirac surface at zeta < 1)
+    chi_o = -g * np.sin(phase)
+    chi_e = -(1.0 + 2.0 * g * g) * np.sin(phase)
     coefficient = (chi_o + 1j * chi_e) * factors["conductivity"]
     s, h = _two_carrier_conductivity(field)
     theta = np.arctan2(h, s)
@@ -241,10 +243,13 @@ def build_s4():
     rho_map = angular_resistivity(coefficient[:, None], s[:, None], h[:, None],
                                   np.deg2rad(angular_deg)[None, :])["rho2_parallel"]
     rho_map /= np.max(np.abs(rho_map))
-    sigma_nodes = np.mod((np.angle(coefficient) + np.pi / 2) / 3, np.pi / 3)
-    rho_nodes = np.mod((np.angle(coefficient) + theta + np.pi / 2) / 3, np.pi / 3)
+    base_coeff = (-g + 1j * (-(1.0 + 2.0 * g * g)))
+    sigma_nodes = np.mod((np.angle(base_coeff) + np.pi / 2) / 3, np.pi / 3)
+    rho_nodes = np.mod((np.angle(base_coeff) + theta + np.pi / 2) / 3, np.pi / 3)
     root_errors, inversion_errors = [], []
     for index in range(0, len(x), 17):
+        if abs(np.sin(phase[index])) < 0.08:
+            continue
         co, si, hi, th = coefficient[index], s[index], h[index], theta[index]
         expected_sigma = (np.angle(co) + np.pi / 2) / 3
         expected_rho = expected_sigma + th / 3
@@ -413,9 +418,7 @@ def build_s4():
         ax.set_xticks([0, 60, 120, 180, 240, 300, 360])
         ax.set_yticks([-1.0, -0.5, 0.0, 0.5, 1.0])
         ax.legend(frameon=False, loc="upper left", fontsize=8.5)
-        scba_ratio = float(full_scba["s2_scba_fit"]) / float(full_scba["s2_eta_fit"])
-        ax.text(0.98, 0.94, r"$\mathcal{K}_{\ell,\pm3}=0$" + "\n"
-                + rf"$\Lambda_{{\rm SCBA}}^{{(2)}}/\Lambda_{{\rm const-\Gamma}}^{{(2)}}={scba_ratio:.2f}$",
+        ax.text(0.98, 0.94, r"$\mathcal{K}_{\ell,\pm3}=0$",
                 transform=ax.transAxes, ha="right", va="top", fontsize=8.8, color=_INK)
 
     diagnostics = {

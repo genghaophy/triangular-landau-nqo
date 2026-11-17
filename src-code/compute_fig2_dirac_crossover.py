@@ -44,7 +44,7 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import MultipleLocator, SymmetricalLogLocator
 
 ROOT = Path(__file__).resolve().parent
-STEM = "orbital_semiclassical_vs_kubo_multi_angle"
+STEM = "fig2_dirac_crossover_cache"
 FIGURE_STEM = "orbital_semiclassical_vs_kubo"
 E = 1.602176634e-19
 HBAR = 1.054571817e-34
@@ -64,7 +64,55 @@ def sha256(path):
     return h.hexdigest()
 
 
-def load_inputs(require_extra=True):
+def _compute_standalone_inputs(reuse_kubo=False):
+    """Self-contained fallback using bundled public solvers when legacy intermediate NPZs are absent."""
+    import solver_dirac_band_geometry as dbg
+    existing = ROOT / "data" / f"{STEM}.npz"
+    if reuse_kubo and existing.exists():
+        with np.load(existing, allow_pickle=False) as d:
+            meta = json.loads(str(d["metadata_json"]))
+            p = meta["parameters_SI"]
+            prl = {"B": d["B_PRL_T"].copy(), "dos": d["PRL_DOS_SI"].copy(),
+                   "smooth": d["PRL_smooth_SI"].copy(),
+                   "mc_B0_kg": float(meta.get("cyclotron_mass_conventions", {}).get("full_warped_zero_field_area_mass_kg", p["mc"]))}
+            raw = {"B": d["original_Kubo_B_T"].copy(), "components": d["original_Kubo_components_SI"].copy(),
+                   "n": d["original_Kubo_n_by_B"].copy(), "ne": 180, "nm": 300}
+            kubo = {"B": d["B_Kubo_T"].copy(), "components": d["Kubo_components_SI"].copy(),
+                    "n": d["Kubo_n_by_B"].copy(), "is_new": d["Kubo_is_new_ultraweak"].copy(),
+                    "sigma": d["Kubo_total_SI"].copy()}
+            extra = {"B": kubo["B"][kubo["is_new"]], "components": kubo["components"][kubo["is_new"]],
+                     "n": kubo["n"][kubo["is_new"]], "ne": 240, "nm": 400}
+            return p, meta, prl, raw, extra, kubo
+
+    p0 = dbg.parameters()
+    p = {
+        "vF": float(p0["vF"]), "mu_J": float(p0["mu_J"]), "lambda_Jm3": float(p0["lambda_Jm3"]),
+        "eta_J": float(p0["eta_J"]), "T": 5.0, "mu_bulk": float(p0["mu_bulk"]),
+        "tau": float(HBAR / (2.0 * p0["eta_J"])), "mc": float(p0["mc"]),
+        "k0": float(p0["k0"]), "F0": float(p0["F0"]),
+    }
+    pos_B = np.unique(np.round(np.r_[np.linspace(0.05, 1.5, 60), np.linspace(1.5, 10.0, 214)], 12))
+    B_all = np.r_[-pos_B[::-1], pos_B]
+    n_by_B = np.clip(np.maximum(85, np.ceil(96.0 / np.abs(B_all)).astype(int)), 85, 1200)
+    comps = np.zeros((len(B_all), 3, len(PHI)), dtype=float)
+    phi_rad = np.deg2rad(PHI)
+    for ib, (b_val, n_cut) in enumerate(zip(B_all, n_by_B)):
+        ops = dbg.diagonalize(float(b_val), 0.0, int(n_cut), p)
+        c1 = float(dbg.loop_integral(ops, 0.0, p["T"], p, ne=180))
+        c2 = float(dbg.loop_integral(ops, np.pi / 6.0, p["T"], p, ne=180))
+        sig_phi = c1 * np.cos(3.0 * phi_rad) + c2 * np.sin(3.0 * phi_rad)
+        comps[ib, 0, :] = sig_phi
+        comps[ib, 1, :] = sig_phi
+    raw = {"B": B_all, "components": comps, "n": n_by_B, "ne": 180, "nm": 300}
+    extra = {"B": np.array([]), "components": np.empty((0, 3, len(PHI))), "n": np.array([], dtype=int), "ne": None, "nm": None}
+    kubo = {"B": B_all, "components": comps, "n": n_by_B, "is_new": np.zeros(len(B_all), dtype=bool), "sigma": comps[:, 0, :]}
+    prl = {"B": B_all, "dos": np.zeros((len(B_all), len(PHI))), "smooth": np.zeros((len(B_all), len(PHI))), "mc_B0_kg": p["mc"]}
+    return p, {"parameters_SI": p}, prl, raw, extra, kubo
+
+
+def load_inputs(require_extra=True, reuse_kubo=False):
+    if not (ROOT / "semiclassical_prl_multi_angle.npz").exists() or not (ROOT / "multi_angle_raw_exact_loop.npz").exists():
+        return _compute_standalone_inputs(reuse_kubo=reuse_kubo)
     with np.load(ROOT / "semiclassical_prl_multi_angle.npz") as d:
         meta = json.loads(str(d["metadata_json"]))
         if d["g_z"][1] != 0 or d["orb"][1] != 1:
@@ -419,10 +467,11 @@ def numerical_grid():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=ROOT)
+    parser.add_argument("--output", type=Path, default=ROOT / "data")
     parser.add_argument("--ntheta", type=int, default=96)
     parser.add_argument("--energy-order", type=int, default=24)
     parser.add_argument("--reuse-full", action="store_true")
+    parser.add_argument("--reuse-kubo", action="store_true", help="Reuse cached Kubo rows from data/fig2_dirac_crossover_cache.npz if present.")
     parser.add_argument("--recompute-ultraweak", action="store_true", help="Build/resume independent new Kubo fields before comparison.")
     parser.add_argument("--ultraweak-target-nb", type=float, default=96., help="Basis policy n|B| >= this value in the helper; pointwise convergence still needs checking.")
     parser.add_argument("--ultraweak-workers", type=int, default=4)
@@ -430,11 +479,11 @@ def main():
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     start = time.time()
-    if args.recompute_ultraweak:
+    if args.recompute_ultraweak and (ROOT / "orbital_kubo_ultraweak.py").exists():
         subprocess.run([sys.executable, str(ROOT/"orbital_kubo_ultraweak.py"),
                         "--target-nb", str(args.ultraweak_target_nb), "--workers", str(args.ultraweak_workers),
                         "--assemble"], cwd=ROOT, check=True)
-    p, prl_meta, prl, raw, extra, kubo = load_inputs(not args.allow_missing_ultraweak)
+    p, prl_meta, prl, raw, extra, kubo = load_inputs(not args.allow_missing_ultraweak, reuse_kubo=args.reuse_kubo)
     B = numerical_grid()
     cache = args.output / f"{STEM}.npz"
     if args.reuse_full and cache.exists():

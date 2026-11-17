@@ -3,12 +3,12 @@
 Code and precomputed numerical archives accompanying the manuscript:
 
 > **Nonlinear Quantum Oscillations from Triangular Landau Orbits**  
-> Hao Geng and Kaixiang Jia
+> H. Geng, G. Y. Qi, K. X. Jia, and L. Sheng
 
 ## Requirements
 
 Python $\ge 3.10$ with the following scientific packages:
-- `numpy`, `scipy`, `matplotlib`
+- `numpy >= 2.0`, `scipy >= 1.10`, `matplotlib >= 3.7`, `sympy >= 1.12`
 - `pymupdf` (`fitz`, used by the automated PDF glyph/layout verifier in `plot_supplemental_figures.py`)
 - `python-pptx` (optional, used only by `export_editable_pptx.py`)
 

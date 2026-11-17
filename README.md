@@ -71,7 +71,7 @@ To regenerate the `.npz` archives from the microscopic solvers rather than readi
 ```bash
 python3 src-code/plot_supplemental_figures.py --recompute
 ```
-and run the standalone heavy-compute builders for main-text datasets (`compute_fig2_dirac_crossover.py`, `compute_fig2_alpha_sn_envelopes.py`, `compute_fig3_blg_disk_ldos.py`, `compute_fig3_blg_torus_disorder.py`, and `solver_dirac_scba_disorder.py`).
+and run the standalone heavy-compute builders for main-text and SCBA datasets (`solver_dirac_landau_kubo.py` followed by `compute_fig2_alpha_sn_envelopes.py`, `compute_fig2_dirac_crossover.py`, `solver_dirac_scba_disorder.py`, `compute_fig3_blg_disk_ldos.py`, and `compute_fig3_blg_torus_disorder.py`).
 
 ---
 

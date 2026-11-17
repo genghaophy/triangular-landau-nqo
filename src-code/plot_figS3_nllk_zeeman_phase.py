@@ -125,7 +125,6 @@ def build_s3(recompute=False):
     d['analytic']=np.array([nllk(x,T,.04) for T in TEMPERATURES]+
                            [nllk(x,0.,G) for G in GAMMAS])
     d['model']=d['analytic']-savgol_filter(d['analytic'],101,3,axis=1)
-    np.savez_compressed(CACHE,**d)
     scale=max(abs(d['model'][0]))
     style={'font.family':'STIXGeneral','mathtext.fontset':'stix','font.size':9.8,
            'axes.labelsize':10.2,'axes.titlesize':10.4,'xtick.labelsize':9.2,

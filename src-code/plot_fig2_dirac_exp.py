@@ -124,7 +124,8 @@ def compensated_hallbar_rh(B):
         - (n_tss * E_CHG * (mu_tss ** 2) * B) / (1.0 + (mu_tss * B) ** 2)
     )
     denom = sxx ** 2 + sxy ** 2
-    return sxx / denom, sxy / denom
+    # sigma = [[sxx, sxy], [-sxy, sxx]] => rho = sigma^{-1} = [[r, h], [-h, r]] with h = -sxy / denom
+    return sxx / denom, -sxy / denom
 
 
 def compute_panel_c_unified_nllk(d_4d, d_4e, d_4f):
@@ -277,9 +278,9 @@ def compute_panel_b_benchmark(npz_cross):
     lB2_scba = HBAR / (E_CHG * B_scba)
     V2_scba = -lam_w / (HBAR * lB2_scba)
 
-    u_nodes, u_weights = np.polynomial.legendre.leggauss(24)
-    u_nodes = 8.0 * u_nodes
-    w_th = 8.0 * u_weights / (4.0 * (np.cosh(u_nodes / 2.0) ** 2))
+    u_nodes, u_weights = np.polynomial.legendre.leggauss(384)
+    u_nodes = 16.0 * u_nodes
+    w_th = 16.0 * u_weights / (4.0 * (np.cosh(u_nodes / 2.0) ** 2))
     E_shifts_meV = u_nodes * kBT_meV
     local_phase = np.mod(F_ons * invB_scba, 1.0)
     levels = np.arange(-45, 46)
@@ -466,7 +467,7 @@ def main():
     ax_d.semilogy(invB_env, env_1, "o--", color=C_BLUE, ms=2.3, lw=1.05,
                   label=r"SdH ($\Lambda_B^{(1)}$)")
     ax_d.semilogy(invB_env, env_2, "s--", color=C_RED, ms=2.3, lw=1.10,
-                  label=r"NLLK ($0.62\,\Lambda_B^{(1)}$)")
+                  label=r"NQO ($0.62\,\Lambda_B^{(1)}$)")
 
     invB_ref = np.linspace(0.10, 0.21, 50)
     env_exp_guide = env_2[0] * np.exp(-0.58 * s1 * (invB_ref - invB_env[0]))

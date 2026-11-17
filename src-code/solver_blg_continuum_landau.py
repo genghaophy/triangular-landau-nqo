@@ -206,7 +206,7 @@ def compute_kubo_1omega_2omega(N_ll, B, tau, U, mu, gamma_imp, phi_I=0.0):
     vu = C.conj().T @ (np.cos(phi_I)*vx + np.sin(phi_I)*vy) @ C
     d = 1.0 / (mu - E + 1j*gamma_imp)
     A = -d.imag / np.pi
-    sigma1 = abs(B)/(2*np.pi) * np.sum(abs(vu)**2 * np.outer(A, A))
+    sigma1 = 0.5 * abs(B) * np.sum(abs(vu)**2 * np.outer(A, A))
     ex, ey = cyclotron_coordinates(N_ll, B)
     eta = C.conj().T @ (np.cos(phi_I)*ex + np.sin(phi_I)*ey) @ C
     return float(sigma1), dipole_loop_sigma2(E, eta, B, mu, gamma_imp), E
