@@ -5,7 +5,7 @@
   (b) 3-step dipole loop: channel-neutral bare Landau ladder |n>..|n+3> + H_w mixing (top)
       and closed 3-step eigenstate ring D_{alpha beta gamma} (bottom), splitting into
       Re D (B_z-even, indigo) and Im D (B_z-odd, red).
-  (c) Driven wavepacket: B_z-even unidirectional Stark shift (side vs corner, E perp side)
+  (c) Driven wavepacket: B_z-even orbital polarization (side vs corner, E perp side)
       vs B_z-odd dissipative chiral diode (short flat path L under +E vs longer damped
       two-side return path 2L under -E, E || side).
   (d) Angular parity: 2x2 polar 3phi rose matrix for +B_z and -B_z.
@@ -52,7 +52,7 @@ INK = "#141A24"        # Channel-neutral black/charcoal (E-field, states, operat
 MUTED = "#526071"      # Channel-neutral slate (secondary structure, geometry tags)
 GRID = "#D0D8E2"
 ODD_COL = "#B5381A"    # Strictly B_z-odd chiral-current channel (cos 3phi)
-EVEN_COL = "#281E68"   # Strictly B_z-even octupole / Stark channel (sin 3phi)
+EVEN_COL = "#281E68"   # Strictly B_z-even orbital-polarization channel (sin 3phi)
 
 DENS_CMAP = LinearSegmentedColormap.from_list(
     "dens_indigo", ["#FFFFFF", "#F2F1FA", "#D6D3EE", "#948EC9", "#4E4498", "#281E68"]
@@ -256,7 +256,7 @@ def rounded_down_triangle(scale=1.0, dy_top=0.0, dy_bot=0.0):
 
 
 def draw_noneq_even(ax):
-    """Top of Panel (c): B_z-even nonequilibrium Stark shift (side vs corner, E perp side)."""
+    """Top of Panel (c): B_z-even orbital polarization (side vs corner, E perp side)."""
     ax.set_xlim(-1.75, 2.65)
     ax.set_ylim(-1.54, 1.30)
     ax.set_aspect("equal")
@@ -276,14 +276,15 @@ def draw_noneq_even(ax):
     double_arrow(ax, (-1.36, -0.36), (-1.36, 0.40), INK, lw=1.05, ms=5.2, z=5)
     ax.text(-1.36, 0.50, r"$\pm\mathbf{E}$", ha="center", va="bottom", fontsize=8.0, color=INK)
 
-    # Unidirectional Stark shift arrow (indigo)
+    # Unidirectional orbital-polarization shift arrow (indigo)
     ax.plot(0, 0.05, "o", ms=2.2, color=MUTED, zorder=5)
     arrow(ax, (0, 0.02), (0, -0.43), EVEN_COL, lw=1.55, ms=6.0, z=6)
     ax.plot(0, -0.54, "o", ms=3.0, color=EVEN_COL, zorder=6.5)
 
-    ax.text(1.04, 0.42, r"$B_z$-even", ha="left", va="center", fontsize=8.2, color=EVEN_COL)
-    ax.text(1.04, 0.00, r"Stark shift", ha="left", va="center", fontsize=7.8, color=EVEN_COL)
-    ax.text(1.04, -0.42, r"($\mathbf{E}\,\perp\,\mathrm{side}$)", ha="left", va="center", fontsize=7.3, color=MUTED)
+    ax.text(1.04, 0.60, r"$B_z$-even", ha="left", va="center", fontsize=8.2, color=EVEN_COL)
+    ax.text(1.04, 0.20, r"Orbital", ha="left", va="center", fontsize=7.8, color=EVEN_COL)
+    ax.text(1.04, -0.18, r"polarization", ha="left", va="center", fontsize=7.8, color=EVEN_COL)
+    ax.text(1.04, -0.60, r"($\mathbf{E}\,\perp\,\mathrm{side}$)", ha="left", va="center", fontsize=7.3, color=MUTED)
 
 
 def draw_noneq_odd(ax):
