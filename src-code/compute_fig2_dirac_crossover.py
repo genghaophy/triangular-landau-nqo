@@ -476,6 +476,7 @@ def main():
     parser.add_argument("--ultraweak-target-nb", type=float, default=96., help="Basis policy n|B| >= this value in the helper; pointwise convergence still needs checking.")
     parser.add_argument("--ultraweak-workers", type=int, default=4)
     parser.add_argument("--allow-missing-ultraweak", action="store_true", help="Development only; final output requires the extra Kubo points.")
+    parser.add_argument("--overwrite-cache", action="store_true", help="Explicitly overwrite bundled data/fig2_dirac_crossover_cache.npz.")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     start = time.time()
@@ -485,7 +486,8 @@ def main():
                         "--assemble"], cwd=ROOT, check=True)
     p, prl_meta, prl, raw, extra, kubo = load_inputs(not args.allow_missing_ultraweak, reuse_kubo=args.reuse_kubo)
     B = numerical_grid()
-    cache = args.output / f"{STEM}.npz"
+    bundled_cache = ROOT / "data" / f"{STEM}.npz"
+    cache = args.output / (f"{STEM}_rebuilt.npz" if (args.output / f"{STEM}.npz") == bundled_cache and bundled_cache.exists() and not args.overwrite_cache else f"{STEM}.npz")
     if args.reuse_full and cache.exists():
         with np.load(cache) as d:
             old_meta = json.loads(str(d["metadata_json"]))

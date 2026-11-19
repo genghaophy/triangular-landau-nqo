@@ -47,6 +47,8 @@ import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
 plt.rcParams['legend.frameon'] = False
+plt.rcParams['pdf.fonttype'] = 42
+plt.rcParams['ps.fonttype'] = 42
 
 C_VERM = '#B91C1C'    # Crimson red (+U_0 / +K / E_low, matching Fig. 3)
 C_BLUE = '#1E40AF'    # Royal blue (-K / E_high, matching Fig. 3)
