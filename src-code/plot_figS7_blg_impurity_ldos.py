@@ -459,14 +459,23 @@ def build_s6(recompute=False):
             2, 4, left=0.064, right=0.924, bottom=0.098, top=0.928,
             wspace=0.31, hspace=0.42, width_ratios=[1.16, 1.0, 1.0, 1.0])
 
-        # (a) Energy-resolved DOS and octupole Q_3(E) for 1 central impurity
+        # (a) Energy-resolved DOS and octupole Q_3(E) within converged shift-invert windows
         axa = fig.add_subplot(gs[0, 0])
-        dos_norm = dos_pos / np.max(dos_pos)
-        axa.plot(E_grid * 1e3, dos_norm, '-', color=C_DARK, lw=1.40,
+        E_meV = E_grid * 1e3
+        in_win = ((E_meV >= 101.60) & (E_meV <= 103.10)) | ((E_meV >= 106.05) & (E_meV <= 107.65))
+        dos_win_max = float(np.max(dos_pos[in_win]))
+        dos_norm = np.where(in_win, dos_pos / dos_win_max, np.nan)
+        q3_pos_win = np.where(in_win, q3_pos, np.nan)
+        axa.axvspan(103.10, 106.05, color='#F1F5F9', zorder=0)
+        axa.axvspan(107.65, 108.20, color='#F1F5F9', zorder=0)
+        axa.axvline(103.10, color=C_GRID, ls='--', lw=0.65, zorder=1)
+        axa.axvline(106.05, color=C_GRID, ls='--', lw=0.65, zorder=1)
+        axa.axvline(107.65, color=C_GRID, ls='--', lw=0.65, zorder=1)
+        axa.plot(E_meV, dos_norm, '-', color=C_DARK, lw=1.40,
                  label=r'$\mathrm{DOS}$ ($+80\ \mathrm{meV}$)')
-        axa.plot(E_grid * 1e3, q3_pos, '-', color=C_VERM, lw=1.85,
+        axa.plot(E_meV, q3_pos_win, '-', color=C_VERM, lw=1.85,
                  label=r'$\mathcal{Q}_3$ ($+80\ \mathrm{meV}$)')
-        axa.plot(E_grid * 1e3, q3_u0_curve, '--', color=C_PURPLE, lw=1.40,
+        axa.plot(E_meV, q3_u0_curve, '--', color=C_PURPLE, lw=1.40,
                  label=r'$\mathcal{Q}_3$ ($U_0=0$)')
         axa.plot([E1_low * 1e3, E1_low * 1e3], [-1.18, 1.02], color=C_VERM, ls=':', lw=1.05)
         axa.plot([E1_high * 1e3, E1_high * 1e3], [-1.18, 1.02], color=C_BLUE, ls=':', lw=1.05)

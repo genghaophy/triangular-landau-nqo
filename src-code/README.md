@@ -54,7 +54,7 @@ python3 src-code/plot_supplemental_figures.py --recompute
 | :--- | :--- | :--- |
 | **Fig. S1** | `plot_figS1_S2_boltzmann_bridge.py` (`build_figS1`) | `solver_boltzmann_channels.py`, `solver_boltzmann_collocation.py`, `solver_boltzmann_periodic.py`, `data/figS1_boltzmann_channels_cache.npz` |
 | **Fig. S2** | `plot_figS1_S2_boltzmann_bridge.py` (`build_figS2`) | `solver_dirac_symmetric_orbit.py`, `data/figS2_triangular_orbit_cache.npz` |
-| **Fig. S3** | `plot_figS3_nllk_zeeman_phase.py` (`build_figS3`) | Two-band Dirac dipole loop vs. analytical NL-LK formula, `data/figS3_nllk_zeeman_cache.npz` |
+| **Fig. S3** | `plot_figS3_nllk_zeeman_phase.py` (`build_figS3`) | Two-band Dirac electric-dipole loop vs. analytical NLLK formula, `data/figS3_nllk_zeeman_cache.npz` |
 | **Fig. S4** | `plot_figS4_hall_rotation_scba.py` (`build_figS4`) | `solver_hall_resistivity.py`, `solver_dirac_scba_disorder.py`, `data/figS4_scba_vertex_cache.npz` |
 | **Fig. S5** | `plot_figS5_blg_lattice_hopping.py` | `solver_blg_continuum_landau.py` (Bernal BLG Peierls lattice & $\Delta n=\pm 3$ orbits) |
 | **Fig. S6** | `plot_figS6_blg_valleys_parity.py` (`build_figS6`) | `solver_blg_continuum_landau.py`, `data/figS6_blg_valleys_cache.npz` |
@@ -65,8 +65,8 @@ python3 src-code/plot_supplemental_figures.py --recompute
 - `solver_boltzmann_collocation.py`: Finite-temperature angular Fourier-collocation Boltzmann PDE solver.
 - `solver_boltzmann_periodic.py` & `solver_dirac_band_geometry.py`: Nonperturbative 2D $(E,\theta)$ periodic-resolvent Boltzmann solver on warped Dirac contours.
 - `solver_hall_resistivity.py`: Constant-current Hall-bar tensor inversion and $\theta_H(B_z)/3$ node shift.
-- `solver_dirac_symmetric_orbit.py`: Exact symmetric-gauge warped Dirac Landau eigenstate densities, ridges, and chiral edge currents.
-- `solver_dirac_landau_kubo.py`: Two-band warped Dirac Landau-level cyclotron-dipole-loop solver and sliding-window envelope extractor.
+- `solver_dirac_symmetric_orbit.py`: Exact symmetric-gauge warped Dirac Landau eigenstate densities, ridges, and local orbital velocity currents.
+- `solver_dirac_landau_kubo.py`: Two-band warped Dirac Landau-level electric-dipole-loop solver and sliding-window envelope extractor.
 - `solver_dirac_scba_disorder.py`: Self-consistent Born approximation (SCBA) and single-insertion RA current-vertex solver.
-- `solver_blg_continuum_landau.py`: Four-band Bernal bilayer graphene continuum Landau-level and cyclotron-dipole-loop solver.
+- `solver_blg_continuum_landau.py`: Four-band Bernal bilayer graphene continuum Landau-level and electric-dipole-loop solver.
 - `solver_blg_peierls_torus.py`: Four-sublattice Peierls tight-binding magnetic-torus sparse-LU Green's-function solver.

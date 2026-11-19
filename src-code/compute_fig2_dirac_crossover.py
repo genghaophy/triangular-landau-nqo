@@ -549,7 +549,7 @@ def main():
             "e": "positive elementary charge; electron charge=-e",
             "main_comparison": "Repository convention m_z=+(e/hbar) lambda k cos(3theta)/[1+(lambda k^2 cos(3theta)/(hbar vF))^2], epsilon=epsilon0-m_z B.",
             "reason": "The requested WF coefficients +5/-30 and +6/-36, the derivation, and the unchanged stored PRL engine use this positive-m convention.",
-            "literal_user_input": "The stated negative m_z with e>0 is incompatible with those WF coefficients. It is retained as a separately named branch, never silently substituted.",
+            "sign_branch_note": "Opposite-sign orbital-moment test branch retained separately for diagnostic comparison.",
             "literal_negative_m_ordinary": "At fixed Berry-free ordinary dynamics, reversing the moment is equivalent to k inversion of the full dispersion, hence sigma changes sign exactly. full_literal_negative_m_ordinary_SI=-full_ordinary_SI.",
             "literal_negative_m_XCN": "Reversing only m while preserving the Hamiltonian Berry curvature gives weak coefficients -4/+24, not -6/+36. Only this weak benchmark is stored; it is not called a consistent wavepacket Hamiltonian.",
             "coordinate_axes": "Existing engine kx/ky, phi is direction of applied E and projection of j; no crystal-axis relabeling."},

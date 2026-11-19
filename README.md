@@ -81,7 +81,7 @@ and run the standalone heavy-compute builders for main-text and SCBA datasets (`
 
 | Figure | Description | Plotting Script (`src-code/`) | Core Solvers & Archives |
 | :--- | :--- | :--- | :--- |
-| **Fig. 1** | Real-space triangular Landau orbit & 3-step cyclotron-dipole loop | `plot_fig1_landau_mechanism.py` | `solver_dirac_symmetric_orbit.py`, `data/fig1_landau_orbit_cache.npz` |
+| **Fig. 1** | Real-space triangular Landau orbit & 3-step electric-dipole loop | `plot_fig1_landau_mechanism.py` | `solver_dirac_symmetric_orbit.py`, `data/fig1_landau_orbit_cache.npz` |
 | **Fig. 2** | Warped Dirac surface crossover, SCBA, & $\alpha\text{-Sn}(111)$ comparison | `plot_fig2_dirac_exp.py` | `compute_fig2_dirac_crossover.py`, `compute_fig2_alpha_sn_envelopes.py`, `solver_boltzmann_periodic.py`, `solver_dirac_landau_kubo.py`, `solver_dirac_scba_disorder.py`, `data/fig2_*.npz`, `data/digitized_data/*.csv` |
 | **Fig. 3** | Gate-switchable orbital NQOs in Bernal bilayer graphene (disk + disordered torus) | `plot_fig3_bilayer_graphene.py` | `compute_fig3_blg_disk_ldos.py`, `compute_fig3_blg_torus_disorder.py`, `solver_blg_continuum_landau.py`, `solver_blg_peierls_torus.py`, `data/fig3_*.npz` |
 

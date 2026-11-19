@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Flagship Two-Column Figure 1 (Streamlined Minimal-Text PRL Edition):
+"""Two-Column Figure 1 (Mechanism Schematic for PRL):
   (a) Equilibrium orbit: exact symmetric-gauge |Psi_n(r)|^2 (n=4, m_g=0) for +B_z
       and -B_z, showing B_z-even triangular ridge and B_z-odd chiral current j_n^chiral.
   (b) 3-step dipole loop: channel-neutral bare Landau ladder |n>..|n+3> + H_w mixing (top)
@@ -288,7 +288,7 @@ def draw_noneq_even(ax):
 
 
 def draw_noneq_odd(ax):
-    """Bottom of Panel (c) [Option C]: Shared-endpoint forward (1 flat side, L, +E)
+    """Bottom of Panel (c): Shared-endpoint forward (1 flat side, L, +E)
     vs return (2 slanted sides, 2L, -E, damped by loss Gamma) chiral diode loop.
     """
     ax.set_xlim(-1.75, 2.65)

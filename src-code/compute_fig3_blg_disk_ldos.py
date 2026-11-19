@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Server-side 2D Real-Space Impurity & Disordered Bilayer Graphene Calculation
-for Manuscript Figure 3 (Executed on nuaagpu SLURM cluster: node03 80-core CPU).
+for Manuscript Figure 3(b) (open-disk real-space impurity LDOS and bond current).
 
 All four panels use a strictly unified physical convention and crystal frame:
   - Electron charge -e (e > 0), [Pi_x, Pi_y] = -i hbar e B_z,
@@ -13,7 +13,7 @@ All four panels use a strictly unified physical convention and crystal frame:
     x || zigzag (Gamma-K), y || -armchair (-Gamma-M), related to the tight-binding
     coordinates (X || armchair, Y || zigzag) by the proper 90-deg rotation
     (x, y) = (Y, -X) and (j_x, j_y) = (j_Y, -j_X).
-  - Unified interlayer bias U_0 = +60 meV across Panels (a), (b), (c), and (d).
+  - Interlayer bias U_0 = +60 meV for the open-disk calculation in Panel (b).
 """
 from __future__ import annotations
 

@@ -13,7 +13,7 @@ in APS PRL single-column format (3.42 in x 3.12 in):
       \bar{\Gamma}\bar{K} (60 deg), and \bar{\Gamma}\bar{M}' (90 deg) in alpha-Sn(111)
       evaluated simultaneously from Eqs. (3), (4), and (6) with fixed linear-SdH
       parameters (m_c = 0.23 m_e, \tau_q = 0.46 ps, T = 5 K) and one shared
-      (F, \gamma_B, scale) calibration across all three crystal axes (no hardcoded zero).
+      (effective F, \gamma_B, scale) calibration across all three crystal axes.
   (d) Semilogarithmic 1/B_z decay of normalized envelope \tilde{A}_{osc},
       showing theoretical slope compression \Lambda_B^{(2)}/\Lambda_B^{(1)} = 0.62
       compared against the experimental decay slope ratio 0.58.
@@ -130,15 +130,16 @@ def compensated_hallbar_rh(B):
 
 def compute_panel_c_unified_nllk(d_4d, d_4e, d_4f):
     """
-    Simultaneous unified evaluation of Eqs. (3), (4), and (6) across ALL THREE
+    Simultaneous unified evaluation of Eqs. (3), (4), and (6) across all three
     crystallographic axes:
       - phi = 30 deg (Gamma-M, Fig. 4d)
-      - phi = 60 deg (Gamma-K, Fig. 4e -- evaluated honestly from Eq. 4, NO hardcoded zero!)
+      - phi = 60 deg (Gamma-K, Fig. 4e -- evaluated directly from Eq. 4)
       - phi = 90 deg (Gamma-M', Fig. 4f)
     Fixed experimental inputs from Kalappattil et al., PRL 136, 096603 (2026):
       m_c = 2.1e-31 kg (0.23 m_e), tau_q = 0.46 ps (Gamma = hbar/(2*tau_q) = 0.715 meV,
-      T_D = 2.64 K), T = 5.0 K, R_{2w,bg}(B) = -3.6 + 5.96 B - 0.27 B^2 Ohm (SM p. 14).
-    Only 3 global parameters (shared F, shared phase offset gamma_B, shared overall
+      T_D = 2.64 K), T = 5.0 K, and smooth background R_{2w,bg}(B) = -3.6 + 5.96 B - 0.0072 B^2 Ohm
+      fitted to the smooth background curve in Fig. 3(c) of Kalappattil et al. (2026).
+    Only 3 global parameters (shared effective F, shared phase offset gamma_B, shared overall
     conversion scale C_cal) are calibrated jointly across all 1,396 points of the 3 curves.
     """
     mc_exp = 2.1e-31          # 0.2305 m_e (Kalappattil p. 3)
@@ -173,7 +174,7 @@ def compute_panel_c_unified_nllk(d_4d, d_4e, d_4f):
             dsig += RT * RD * Kp * np.sin(2.0 * np.pi * p * n_F) * ang
 
         drho2 = -((r ** 2 + h ** 2) ** 1.5) * dsig  # Eq. (4)
-        R2_bg = -3.6 + 5.96 * B - 0.27 * (B ** 2)
+        R2_bg = -3.6 + 5.96 * B - 0.0072 * (B ** 2)
         return C_cal * (drho2 / R2_bg)
 
     x30, y30 = d_4d[:, 0], d_4d[:, 1]

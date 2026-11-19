@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Referee-Audited Microscopic Velocity-Gauge Kubo Verification for Nonlinear Quantum
+Microscopic Velocity-Gauge Kubo Solver and Envelope Extractor for Nonlinear Quantum
 Oscillations (NQO) in Hexagonally Warped Dirac Surface States (alpha-Sn).
 
 Key physical and numerical ingredients:
@@ -75,7 +75,7 @@ class WarpedDiracLandauSystem:
     def build_operators(self, B: float) -> dict:
         """
         Build crystal-frame H_B, v_x, v_y, v_{xx}, v_{xy}, v_{yy} in SI units
-        following the unified convention verified in Audit Section 1:
+        following the unified operator convention:
           H_B = hbar*v_F (K_y sigma_x - K_x sigma_y) + (lambda_*/2)(K_+^3 + K_-^3) sigma_z
           w_B = sqrt(2) * lambda_* / l_B^3
           v_x = -v_F sigma_y + (3*lambda_* / (hbar * l_B^2)) [(a^dag)^2 + a^2] sigma_z
@@ -178,8 +178,7 @@ def evaluate_directional_kubo(
 ) -> dict:
     """
     Evaluate complete 1st and 2nd order DC Kubo conductivities along direction u = (cos phi_I, sin phi_I)
-    using the velocity-gauge Bastin--Smrcka formulas and the exact finite-cutoff integration-by-parts decomposition
-    (Second-Round Audit Eqs. 53 & 114-126):
+    using the velocity-gauge Bastin--Smrcka formulas and the exact finite-cutoff integration-by-parts decomposition:
       - Linear longitudinal: Re Tr[v_u R v_u (A - R)] integrated with g(E - mu).
       - Linear Hall: Re Tr[v_u R v_perp A] with g(E - mu) minus 2 Re Tr[v_u R' v_perp R] with f(E - mu) over E > 0.
       - Nonlinear longitudinal Eq. (12): With Z_{uuu}(E) = Tr[2 v_u R' v_u R v_u R + v_u R' v_{uu} R] and
@@ -230,7 +229,7 @@ def evaluate_directional_kubo(
     pref1 = (e_charge ** 2 * hbar) / (2.0 * np.pi * area)
     pref2 = (e_charge ** 3 * (hbar ** 2)) / (2.0 * np.pi * area)
 
-    # Complete Linear Longitudinal Conductivity: Re Tr[v_par R v_par (A - R)] (Audit Line 123)
+    # Complete Linear Longitudinal Conductivity: Re Tr[v_par R v_par (A - R)]
     tr_v1_ra_rr = _tr2(v_par, r_fs, v_par, a_fs - r_fs).real
     sigma_xx_1 = pref1 * np.sum(w_fs * g_fs * tr_v1_ra_rr)
 
@@ -247,7 +246,7 @@ def evaluate_directional_kubo(
     )
 
     # Complete Second-Order Longitudinal Conductivity:
-    # FS (g Im X) + Sea IBP (-g Im Z + f Im Delta_u) (Second-Round Audit Eq. 123)
+    # FS (g Im X) + Sea IBP (-g Im Z + f Im Delta_u)
     X_tri = 2.0 * _tr3(v_par, rp_fs, v_par, r_fs, v_par, a_fs)
     X_dia = _tr2(v_par, rp_fs, v_par_par, a_fs)
     X_tot = X_tri + X_dia
@@ -324,7 +323,7 @@ def invert_two_channel_tensors(
     phi_I: float = np.pi / 6.0,
 ) -> tuple:
     """
-    Perform exact 2D Hall-inclusive two-channel resistivity tensor inversion (Audit Lines 301-315):
+    Perform exact 2D Hall-inclusive two-channel resistivity tensor inversion:
       R = (sigma_TSS^{(1)} + sigma_bulk^{(1)})^{-1}
       rho^{(2)}_{ijk} = - R_{ia} sigma^{(2)}_{abc} R_{bj} R_{ck}
     """
@@ -352,7 +351,7 @@ def invert_two_channel_tensors(
 
 def extract_harmonics(invB: np.ndarray, signal: np.ndarray, F: float = 28.6, degree: int = 2, harmonics: int = 2) -> tuple:
     """
-    Joint polynomial-background + harmonic regression (Audit Lines 353-371).
+    Joint polynomial-background + harmonic regression.
     """
     x = np.asarray(invB, dtype=np.float64)
     y = np.asarray(signal, dtype=np.float64)
@@ -376,7 +375,7 @@ def extract_harmonics(invB: np.ndarray, signal: np.ndarray, F: float = 28.6, deg
 def extract_sliding_window_envelope(invB: np.ndarray, osc_signal: np.ndarray, F: float = 28.6, win_cycles: float = 1.5) -> tuple:
     """
     Extract local fundamental harmonic amplitude A(B_k) directly from the computed 1/B oscillation
-    trace using a sliding window of width `win_cycles / F` (Audit Line 379).
+    trace using a sliding window of width `win_cycles / F`.
     """
     half_dx = 0.5 * win_cycles / F
     invB_min, invB_max = invB.min() + half_dx, invB.max() - half_dx
@@ -445,7 +444,7 @@ def _worker_B_point(task: tuple) -> dict:
         if abs(T_val - 5.0) < 1e-6:
             res_5K_0 = r0
             res_5K_30 = r30
-            # Independent field-sweep evaluations at +60 deg and +90 deg (Audit Line 589)
+            # Independent field-sweep evaluations at +60 deg and +90 deg
             res_5K_60 = evaluate_directional_kubo(ops, mu_J=mu_J, T_K=5.0, eta_J=eta_q_J, phi_I=np.pi / 3.0)
             res_5K_90 = evaluate_directional_kubo(ops, mu_J=mu_J, T_K=5.0, eta_J=eta_q_J, phi_I=np.pi / 2.0)
 
@@ -469,7 +468,7 @@ def _worker_B_point(task: tuple) -> dict:
 
 
 def main() -> None:
-    print("=== Running Referee-Audited Microscopic Kubo Verification on Cluster ===")
+    print("=== Running Microscopic Velocity-Gauge Kubo Calculation ===")
     t_start = time.perf_counter()
 
     vF = 1.625e5
@@ -581,7 +580,7 @@ def main() -> None:
     B2_inelastic_T_mat = np.array([d["B2_inelastic_T"] for d in out_list])
 
     # -------------------------------------------------------------------------
-    # TEST 3: Genuine 2D Hall-Inclusive Two-Channel Tensor Inversion (Audit Lines 290-338)
+    # TEST 3: Genuine 2D Hall-Inclusive Two-Channel Tensor Inversion
     # -------------------------------------------------------------------------
     print("\n--- Test 3: Genuine 2D Hall-Inclusive Resistivity Tensor Inversion ---")
     # Parallel non-oscillating Drude bulk channel:
@@ -602,13 +601,13 @@ def main() -> None:
         sxx_1b, sxy_1b, sxxx_0_1b, sxxx_30_1b, sxx_bulk_1b, sxy_bulk_1b, phi_I=np.pi / 2.0
     )
 
-    # Extract background and oscillations via `extract_harmonics` with degree=4 (Audit Lines 353-377)
+    # Extract background and oscillations via `extract_harmonics` with degree=4
     bg_rho1, osc_rho1, amp_rho1 = extract_harmonics(inv_B_grid, rho1_30, F=F_sdh, degree=4)
     bg_rho2, osc_rho2, amp_rho2 = extract_harmonics(inv_B_grid, rho2_30, F=F_sdh, degree=4)
     _, osc_rho2_60, _ = extract_harmonics(inv_B_grid, rho2_60, F=F_sdh, degree=4)
     _, osc_rho2_90, _ = extract_harmonics(inv_B_grid, rho2_90, F=F_sdh, degree=4)
 
-    # Audit Line 377: Linear oscillation normalized by its extracted physical background <rho_1>;
+    # Linear oscillation normalized by its extracted physical background <rho_1>;
     # since intrinsic Dirac-Landau nonlinear background crosses zero, report absolute amplitude of Delta_rho^{(2)}!
     delta_rho_1_rel = osc_rho1 / np.mean(np.abs(bg_rho1))
     delta_rho_2_rel = osc_rho2  # Absolute Hall-inverted second-order oscillation [V*m/A^2]
@@ -681,7 +680,7 @@ def main() -> None:
     err_90_direct = float(np.max(np.abs(sxxx_90_1b - (-sxxx_30_1b))) / np.max(np.abs(sxxx_30_1b)))
     print(f"  Direct Kubo vs C3 reconstruction error: 60 deg = {err_60_direct:.2e}, 90 deg = {err_90_direct:.2e}")
 
-    # Sensitivity analysis across bulk prefactor and background/window settings (Second-Round Audit Lines 273-301)
+    # Sensitivity analysis across bulk prefactor and background/window settings
     sens_bulk_factors = np.array([0.0, 1.0, 3.5, 7.0])
     sens_bulk_slope1 = np.zeros(len(sens_bulk_factors))
     sens_bulk_slope2 = np.zeros(len(sens_bulk_factors))
@@ -708,7 +707,7 @@ def main() -> None:
         sens_win_slope1[kw] = -np.polyfit(ib_w, np.log(np.maximum(e1_w / e1_w[0], 1e-12)), 1)[0]
         sens_win_slope2[kw] = -np.polyfit(ib_w, np.log(np.maximum(e2_w / e2_w[0], 1e-12)), 1)[0]
 
-    # Save complete raw, processed, convergence, sensitivity, and metadata archives to NPZ (Audit Requirement 5)
+    # Save complete raw, processed, convergence, sensitivity, and metadata archives to NPZ
     out_npz = os.path.join(os.path.dirname(__file__), "data/dirac_landau_kubo_verification.npz")
     np.savez(
         out_npz,
@@ -810,12 +809,12 @@ def main() -> None:
     )
 
     plot_from_archive(out_npz)
-    print(f"\nSuccessfully completed full referee-audited run in {time.perf_counter() - t_start:.2f} s.")
+    print(f"\nCompleted velocity-gauge Kubo calculation in {time.perf_counter() - t_start:.2f} s.")
 
 
 def plot_from_archive(npz_path: str) -> None:
     """
-    Scientifically invariant plotting function (Audit Requirement 6):
+    Scientifically invariant plotting function:
     reads ONLY stored arrays from `data/dirac_landau_kubo_verification.npz` without altering any numbers.
     """
     d = np.load(npz_path)
@@ -899,13 +898,13 @@ def plot_from_archive(npz_path: str) -> None:
     ax.legend(loc="lower right", framealpha=0.9)
     ax.grid(True, alpha=0.25)
 
-    # Panel (d): Anomaly C — Genuine 2D Hall-Inverted Resistivity Oscillations (Audit Line 377)
+    # Panel (d): Anomaly C — Genuine 2D Hall-Inverted Resistivity Oscillations
     ax = axes[1, 1]
     ax2_d = ax.twinx()
     l1 = ax.plot(inv_B_grid, delta_rho_1_rel * 100.0, "b-", lw=1.8, label=r"Fractional Linear $\Delta\rho_{\parallel}^{(1)} / \langle\rho_{\parallel,0}^{(1)}\rangle$ [%]")
     l2 = ax2_d.plot(inv_B_grid, delta_rho_2_rel, "r-", lw=2.0, label=rf"Absolute Nonlinear $\Delta\rho_{{\parallel\parallel\parallel}}^{{(2)}}$ [$\mathrm{{V\cdot m/A^2}}$] (Max $= {amp_ratio_genuine:.2f}$)")
     ax.axhline(0.0, color="k", ls=":", lw=0.8)
-    ax.set_title(r"(d) Hall-Inverted $\Delta\rho_{\parallel}^{(1)}/\rho_0^{(1)}$ & Absolute $\Delta\rho_{\parallel\parallel\parallel}^{(2)}$ (Audit Line 377)")
+    ax.set_title(r"(d) Hall-Inverted $\Delta\rho_{\parallel}^{(1)}/\rho_0^{(1)}$ & Absolute $\Delta\rho_{\parallel\parallel\parallel}^{(2)}$")
     ax.set_xlabel(r"$1/B\ [\mathrm{T}^{-1}]$")
     ax.set_ylabel(r"Linear Fractional Oscillation $\Delta\rho_{\parallel}^{(1)}/\rho_0^{(1)}$ [%]", color="b")
     ax2_d.set_ylabel(r"Absolute Nonlinear Oscillation $\Delta\rho_{\parallel\parallel\parallel}^{(2)}\ [\mathrm{V\cdot m/A^2}]$", color="r")

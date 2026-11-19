@@ -4,7 +4,7 @@ Export all manuscript figures into a dual-mode editable PowerPoint presentation:
   figures/editable_figures_manuscript_nqo.pptx
 
 Contents of the generated .pptx:
-  - Slide 1: Figure 1 (4-column Flagship Mechanism, Option C + strict color discipline)
+  - Slide 1: Figure 1 (4-column mechanism schematic)
              built as 100% NATIVE, PRE-UNGROUPED PowerPoint DrawingML Vector Shapes
              & Native Editable Rich TextBoxes directly from `plot_fig1_landau_mechanism.py`.
   - Slides 2-4: All 3 main manuscript SVG figures (Fig. 1, Fig. 2, Fig. 3) embedded
@@ -469,7 +469,7 @@ def build_slide1_native_fig1(prs: Presentation, d: dict) -> None:
                 else:
                     oval.line.fill.background()
 
-        # 4. LineCollections (e.g. Option C tapering & fading dissipative return path!)
+        # 4. LineCollections (tapering & fading dissipative return path)
         for coll in ax.collections:
             if isinstance(coll, LineCollection):
                 segs = coll.get_segments()

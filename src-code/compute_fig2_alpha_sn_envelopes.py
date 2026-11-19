@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Generate the 4 PRL Main-Text Figures strictly adhering to APS (Physical Review Letters)
+Envelope-decay archive builder and diagnostic renderer adhering to APS (Physical Review Letters)
 figure preparation guidelines:
   - Exact two-column width: 17.78 cm (7.000 inches, conventionally 17.8 cm) at 600 dpi
   - NO internal subplot titles (`set_title` and `suptitle` are never used; all descriptive text,
-    parameter definitions, and equations belong in `prl_figure_captions.md`)
+    parameter definitions, and equations belong in the manuscript figure captions)
   - Lowercase panel labels `(a)`, `(b)`, `(c)` in bold 9.5 pt font
   - Inward ticks on all four axes (`direction="in"`, `top=True`, `right=True`)
   - Axis labels with units in parentheses, e.g., `1/B (T^{-1})`

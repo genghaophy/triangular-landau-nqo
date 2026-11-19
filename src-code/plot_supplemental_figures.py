@@ -230,9 +230,7 @@ def source_hashes():
            Path(__file__),*SRC.glob('solver_*.py'),
            SRC/'plot_fig1_landau_mechanism.py',
            SRC/'plot_fig2_dirac_exp.py',SRC/'plot_fig3_bilayer_graphene.py',
-           *SRC.glob('data/fig*.npz'),
-           SRC/'data/figS3_independent_audit.py',
-           SRC/'data/figS3_independent_audit.json']
+           *SRC.glob('data/fig*.npz')]
     return {str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest()
             for p in files if p.exists()}
 
@@ -275,9 +273,6 @@ def main():
             'runtime':{'python':platform.python_version(),'numpy':np.__version__,
                        'matplotlib':matplotlib.__version__,'PyMuPDF':fitz.VersionBind},
             'all_layout_checks_passed':all(x['passed'] for x in layouts.values())}
-    evidence=SRC/'data/figS3_independent_audit.json'
-    if evidence.exists():
-        report['independent_S3_check']=json.loads(evidence.read_text())
     target=OUT/'supplemental_figures_audit.json'
     # Preserve section reports when regenerating a subset.
     if target.exists() and len(args.figures)<len(STEMS):

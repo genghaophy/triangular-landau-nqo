@@ -1,8 +1,7 @@
-"""Finite-basis TI dipole-loop calculations and literal manuscript NL-LK formula.
+"""Finite-basis TI electric-dipole-loop calculations and analytical NLLK formula.
 
-All calculations in this module use e=hbar=v_F=1.  This makes the comparison
-independent of the dimensional-prefactor ambiguity in the manuscript Eq. (6).
-No amplitude, frequency, phase, or sign is fitted to the exact calculation.
+All calculations in this module use natural units e=hbar=v_F=1.
+No amplitude, frequency, phase, or sign is fitted between the two methods.
 """
 from pathlib import Path
 import json
@@ -37,7 +36,7 @@ def thermal(x):
 
 
 def nllk(invB, temperature=0., gamma=.04, zeta=0., phi=0., pmax=24):
-    """Exact Eq. (6) in e=hbar=vF=1, with kappa=0 and lambda fixed."""
+    """Analytical NLLK formula [manuscript Eqs. (3) and (6)] in e=hbar=vF=1 at kappa=0."""
     invB = np.asarray(invB)
     B = 1/invB
     sB = np.sign(B)
@@ -69,7 +68,7 @@ def ti_dipoles(B, nll=NLL):
 
 
 def spectral_loop(E, eta, B, nodes, gamma):
-    """Complete finite-basis Eq. (5), contracted before the energy integral."""
+    """Complete finite-basis electric-dipole loop [manuscript Eq. (2)]."""
     P = (eta@eta)*eta.T
     result = []
     for energy in nodes:
@@ -100,7 +99,7 @@ def compute():
     for i,x in enumerate(invB):
         values.append(exact_at_field(1/x))
         if i%40==0:
-            print(f'S3 full two-band Eq. (5): {i+1}/{len(invB)} fields',flush=True)
+            print(f'S3 full two-band Eq. (2): {i+1}/{len(invB)} fields',flush=True)
     values=np.asarray(values).T
     # Common linear high-pass operator: five oscillation periods, cubic smooth
     # background, applied identically to numerical and analytical traces.
