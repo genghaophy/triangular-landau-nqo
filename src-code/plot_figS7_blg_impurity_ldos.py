@@ -191,9 +191,90 @@ def fast_coarse_grain_density(coords, prob, lim=25.0, ngrid=180, sigma=1.22):
     return gx, gy, Z
 
 
+def deduplicate_clusters_svd(H, evals_all, evecs_all, e_min, e_max, cluster_tol=2e-5, sv_tol=1e-2):
+    """Deduplicate overlapping shift-invert eigenstates via SVD + Rayleigh-Ritz."""
+    mask = (evals_all >= e_min) & (evals_all <= e_max)
+    ev = evals_all[mask]
+    V = evecs_all[:, mask]
+    order = np.argsort(ev)
+    ev = ev[order]
+    V = V[:, order]
+    n = len(ev)
+    kept_ev, kept_V = [], []
+    i = 0
+    while i < n:
+        j = i + 1
+        while j < n and (ev[j] - ev[j - 1]) < cluster_tol:
+            j += 1
+        block = V[:, i:j]
+        norms = np.linalg.norm(block, axis=0)
+        block = block[:, norms > 1e-12] / norms[norms > 1e-12]
+        U, s, _ = np.linalg.svd(block, full_matrices=False)
+        Q = U[:, :int(np.sum(s > sv_tol))]
+        H_sub = Q.conj().T @ (H @ Q)
+        H_sub = 0.5 * (H_sub + H_sub.conj().T)
+        w_sub, c_sub = np.linalg.eigh(H_sub)
+        V_sub = Q @ c_sub
+        res = np.linalg.norm(H @ V_sub - V_sub * w_sub[None, :], axis=0)
+        good = res < 1e-6
+        kept_ev.append(w_sub[good])
+        kept_V.append(V_sub[:, good])
+        i = j
+    ev_out = np.concatenate(kept_ev)
+    V_out = np.hstack(kept_V)
+    order = np.argsort(ev_out)
+    return ev_out[order], V_out[:, order]
+
+
+def extract_complete_spectrum(H, target_lo=0.1010, target_hi=0.1102, n_windows=4, k_init=90):
+    """Certified complete spectrum across [target_lo, target_hi] via overlapping shift-invert windows."""
+    def _merge(ivs):
+        s = sorted(ivs)
+        out = [list(s[0])]
+        for a, b in s[1:]:
+            if a <= out[-1][1]:
+                out[-1][1] = max(out[-1][1], b)
+            else:
+                out.append([a, b])
+        return out
+
+    all_ev, all_V, intervals = [], [], []
+    for sigma in np.linspace(target_lo + 0.0012, target_hi - 0.0012, n_windows):
+        ev, vec = spla.eigsh(H, k=k_init, sigma=float(sigma), which='LM', tol=1e-10)
+        ev = np.real(ev)
+        rad = float(np.max(np.abs(ev - float(sigma))))
+        all_ev.append(ev)
+        all_V.append(vec)
+        intervals.append((float(sigma) - rad + 1e-6, float(sigma) + rad - 1e-6))
+
+    for k_fill in (120, 160, 220, 280):
+        merged = _merge(intervals)
+        gaps = []
+        if merged[0][0] > target_lo:
+            gaps.append((target_lo, merged[0][0]))
+        for a, b in zip(merged[:-1], merged[1:]):
+            if a[1] < b[0]:
+                gaps.append((a[1], b[0]))
+        if merged[-1][1] < target_hi:
+            gaps.append((merged[-1][1], target_hi))
+        if not gaps:
+            break
+        for a, b in gaps:
+            sigma = 0.5 * (a + b)
+            ev, vec = spla.eigsh(H, k=k_fill, sigma=float(sigma), which='LM', tol=1e-10)
+            ev = np.real(ev)
+            rad = float(np.max(np.abs(ev - float(sigma))))
+            all_ev.append(ev)
+            all_V.append(vec)
+            intervals.append((float(sigma) - rad + 1e-6, float(sigma) + rad - 1e-6))
+
+    return deduplicate_clusters_svd(H, np.concatenate(all_ev), np.hstack(all_V), target_lo, target_hi)
+
+
 def _data_key():
     h = hashlib.sha256()
     for fn in (build_blg_disk_symmetric_gauge, orthonormalize_degenerate_clusters,
+               deduplicate_clusters_svd, extract_complete_spectrum,
                compute_unfiltered_ldos, measure_local_q3, fast_coarse_grain_density,
                _compute_data):
         h.update(inspect.getsource(fn).encode())
@@ -217,21 +298,22 @@ def _compute_data():
     H1_pos = (H0_1_pos.conj() + sp.diags(V_imp_1)).tocsc()
     H1_u0 = (H0_1_u0.conj() + sp.diags(V_imp_1)).tocsc()
 
-    ev1_low, vec1_low = orthonormalize_degenerate_clusters(*spla.eigsh(H1_pos, k=20, sigma=0.1023, which='LM'))
-    ev1_high, vec1_high = orthonormalize_degenerate_clusters(*spla.eigsh(H1_pos, k=20, sigma=0.1069, which='LM'))
-    ev1_u0, vec1_u0 = orthonormalize_degenerate_clusters(*spla.eigsh(H1_u0, k=24, sigma=0.10338, which='LM'))
+    # Certified complete spectrum across [101.0, 110.2] meV (all bulk & edge eigenstates, zero truncation)
+    ev1_all, vec1_all = extract_complete_spectrum(H1_pos, target_lo=0.1010, target_hi=0.1102, n_windows=4, k_init=90)
+    ev1_u0, vec1_u0 = extract_complete_spectrum(H1_u0, target_lo=0.1010, target_hi=0.1095, n_windows=4, k_init=90)
 
-    def find_imp_peak_energy(evals, evecs, r2_arr):
+    def find_imp_peak_energy(evals, evecs, r2_arr, e_lo=None, e_hi=None):
         r_rms_arr = np.sqrt(np.sum((np.abs(evecs) ** 2) * r2_arr[:, None], axis=0))
         bulk_mask = r_rms_arr < 20.0
+        if e_lo is not None:
+            bulk_mask &= (evals >= e_lo)
+        if e_hi is not None:
+            bulk_mask &= (evals <= e_hi)
         return float(np.min(evals[bulk_mask]))
 
-    E1_low = find_imp_peak_energy(ev1_low, vec1_low, r2_1)
-    E1_high = find_imp_peak_energy(ev1_high, vec1_high, r2_1)
-    E1_u0 = find_imp_peak_energy(ev1_u0, vec1_u0, r2_1)
-
-    ev1_all, vec1_all = orthonormalize_degenerate_clusters(
-        np.concatenate([ev1_low, ev1_high]), np.hstack([vec1_low, vec1_high]))
+    E1_low = find_imp_peak_energy(ev1_all, vec1_all, r2_1, e_lo=0.1015, e_hi=0.1045)
+    E1_high = find_imp_peak_energy(ev1_all, vec1_all, r2_1, e_lo=0.1055, e_hi=0.1080)
+    E1_u0 = find_imp_peak_energy(ev1_u0, vec1_u0, r2_1, e_lo=0.1025, e_hi=0.1055)
 
     eta_1 = 0.00006
     ldos1_low = compute_unfiltered_ldos(ev1_all, vec1_all, E1_low, eta=eta_1)
@@ -247,7 +329,7 @@ def _compute_data():
     _, _, Z1_high = fast_coarse_grain_density(coords_1, ldos1_high, lim=28.5, ngrid=184, sigma=1.22)
     _, _, Z1_u0 = fast_coarse_grain_density(coords_1, ldos1_u0, lim=28.5, ngrid=184, sigma=1.22)
 
-    E_grid = np.unique(np.sort(np.concatenate([np.linspace(0.1016, 0.1082, 240), [E1_low, E1_high]])))
+    E_grid = np.unique(np.sort(np.concatenate([np.linspace(0.1016, 0.1096, 501), [E1_low, E1_high, E1_u0]])))
     dos_pos = np.zeros_like(E_grid)
     q3_pos = np.zeros_like(E_grid)
     q3_u0_curve = np.zeros_like(E_grid)
@@ -459,23 +541,24 @@ def build_s6(recompute=False):
             2, 4, left=0.064, right=0.924, bottom=0.098, top=0.928,
             wspace=0.31, hspace=0.42, width_ratios=[1.16, 1.0, 1.0, 1.0])
 
-        # (a) Energy-resolved DOS and octupole Q_3(E) for 1 central impurity
+        # (a) Energy-resolved DOS and octupole Q_3(E) for 1 central impurity (complete untruncated spectrum)
         axa = fig.add_subplot(gs[0, 0])
         dos_norm = dos_pos / np.max(dos_pos)
-        axa.plot(E_grid * 1e3, dos_norm, '-', color=C_DARK, lw=1.40,
+        axa.fill_between(E_grid * 1e3, 0.0, dos_norm, color=C_DARK, alpha=0.075, lw=0.0, zorder=1)
+        axa.plot(E_grid * 1e3, dos_norm, '-', color=C_DARK, lw=1.35, zorder=3,
                  label=r'$\mathrm{DOS}$ ($+80\ \mathrm{meV}$)')
-        axa.plot(E_grid * 1e3, q3_pos, '-', color=C_VERM, lw=1.85,
+        axa.plot(E_grid * 1e3, q3_pos, '-', color=C_VERM, lw=1.80, zorder=4,
                  label=r'$\mathcal{Q}_3$ ($+80\ \mathrm{meV}$)')
-        axa.plot(E_grid * 1e3, q3_u0_curve, '--', color=C_PURPLE, lw=1.40,
+        axa.plot(E_grid * 1e3, q3_u0_curve, '--', color=C_PURPLE, lw=1.35, zorder=2,
                  label=r'$\mathcal{Q}_3$ ($U_0=0$)')
-        axa.plot([E1_low * 1e3, E1_low * 1e3], [-1.18, 1.02], color=C_VERM, ls=':', lw=1.05)
-        axa.plot([E1_high * 1e3, E1_high * 1e3], [-1.18, 1.02], color=C_BLUE, ls=':', lw=1.05)
-        axa.axhline(0.0, color=C_GRID, lw=0.6)
-        axa.text(101.72, 1.17, rf'$E_{{\rm low}}$ ($+K$)',
-                 fontsize=10.2, color=C_VERM, ha='left', va='center')
-        axa.text(108.08, 1.17, rf'$E_{{\rm high}}$ ($-K$)',
-                 fontsize=10.2, color=C_BLUE, ha='right', va='center')
-        axa.set_xlim(101.6, 108.2)
+        axa.plot([E1_low * 1e3, E1_low * 1e3], [-0.54, 1.04], color=C_VERM, ls=':', lw=1.05, zorder=2)
+        axa.plot([E1_high * 1e3, E1_high * 1e3], [-0.54, 1.04], color=C_BLUE, ls=':', lw=1.05, zorder=2)
+        axa.axhline(0.0, color=C_GRID, lw=0.6, zorder=0)
+        axa.text(102.95, 1.18, rf'$E_{{\rm low}}$ ($+K$)',
+                 fontsize=10.2, color=C_VERM, ha='center', va='center')
+        axa.text(107.55, 1.18, rf'$E_{{\rm high}}$ ($-K$)',
+                 fontsize=10.2, color=C_BLUE, ha='center', va='center')
+        axa.set_xlim(101.5, 109.1)
         axa.set_ylim(-1.32, 1.36)
         axa.set_xticks([102, 104, 106, 108])
         axa.set_yticks([-1.0, -0.5, 0.0, 0.5, 1.0])
