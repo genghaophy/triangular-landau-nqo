@@ -74,7 +74,7 @@ def _observables(N: int, invB: float, U: float,
             c, s = np.cos(phi), np.sin(phi)
             eta = c * ex_e + s * ey_e
             velocity = c * vx_e + s * vy_e
-            s1[j] += 0.5 * abs(B) * np.sum(
+            s1[j] += abs(B) / 2.0 * np.sum(
                 abs(velocity)**2 * np.outer(A, A))
             s2[j] += dipole_loop_sigma2(E, eta, B, MU, GAMMA)
     return s1, s2
@@ -314,7 +314,7 @@ def build_s5(recompute=False):
         cache=cache_meta,
         fresh_computation_seconds=float(data['computation_seconds']),
         response_formula='Manuscript Eq. (2), full weighted three-step cyclotron dipole loop',
-        linear_formula='|B|/(2pi) sum_ab |v_u,ab|^2 A_a A_b',
+        linear_formula='|B|/2 sum_ab |v_u,ab|^2 A_a A_b',
         model=dict(mu_eV=MU, Gamma_eV=GAMMA, v3_over_vF=V3,
                    gamma1_eV=.40, spin_Zeeman=0, SOC=0, valleys=[1, -1]),
         units=dict(internal='e=hbar=vF=1; energies in eV',

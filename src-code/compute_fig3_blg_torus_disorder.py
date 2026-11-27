@@ -72,10 +72,9 @@ def generate_2d_impurity_potential(n1, n2, coords, W_nom, seed=12345, corr_len=2
         dv0 = v_orb - v0_imp[k]
         best_d2 = np.full(n_orb, 1e30, dtype=np.float64)
         # Since |A1|=|A2|=1 and A1.A2 = +1/2, |tu*A1 + tv*A2|^2 = (3/4)*tu^2 + (tv + tu/2)^2.
-        # For each s1, the unique integer s2 minimizing |dr|^2 over all Z is
-        # s2_star = rint((dv0 + 0.5 * tu) / n2); s1_max covers arbitrary (n1, n2) aspect ratios.
-        s1_max = max(2, int(math.ceil(1.5 * f_n2 / max(f_n1, 1.0))) + 2)
-        for s1 in range(-s1_max, s1_max + 1):
+        # For each s1 in (-1, 0, +1), the unique integer s2 minimizing |dr|^2 over all Z is
+        # s2_star = rint((dv0 + 0.5 * tu) / n2).
+        for s1 in (-1, 0, 1):
             tu = du0 - s1 * f_n1
             s2_star = np.rint((dv0 + 0.5 * tu) / f_n2)
             tv = dv0 - s2_star * f_n2
@@ -193,9 +192,8 @@ def _solve_clean_q(args):
                 _eval_angles_from_resolvent_full_trace(rc, vX, vY, wXX, wXY, wYY, vol_strip, angles_tb, batch_cols=4 * q)
             ) / float(n2)
 
-    # Under (x, y, z) = (Y_TB, -X_TB, +Z_TB), p = +1 corresponds directly to crystal +B_z.
-    odd_arr = (0.5 * (vp[+1] - vp[-1])).tolist()
-    even_arr = (0.5 * (vp[+1] + vp[-1])).tolist()
+    odd_arr = (0.5 * (vp[-1] - vp[+1])).tolist()
+    even_arr = (0.5 * (vp[-1] + vp[+1])).tolist()
     return int(q), float(U_val), odd_arr, even_arr
 
 
@@ -236,8 +234,8 @@ def _solve_disordered_chunk(args):
                     rd, op["vX"], op["vY"], op["wXX"], op["wXY"], op["wYY"], vol_2d, angles_tb, batch_cols=288
                 )
             )
-        odd_s = 0.5 * (out_p[+1] - out_p[-1])
-        even_s = 0.5 * (out_p[+1] + out_p[-1])
+        odd_s = 0.5 * (out_p[-1] - out_p[+1])
+        even_s = 0.5 * (out_p[-1] + out_p[+1])
         records.append((int(s), int(seed_val), rms_val, odd_s.tolist(), even_s.tolist()))
 
     return int(q), int(u_idx), records
@@ -271,12 +269,12 @@ def main():
     slurm_cpus = int(os.environ.get("SLURM_CPUS_PER_TASK", "0") or 0)
     n_workers = slurm_cpus if slurm_cpus > 0 else min(80, os.cpu_count() or 8)
 
-    # C_3z-symmetric triad in crystal frame (x, y) = (Y_TB, -X_TB) => (X_TB, Y_TB) = (-sin phi, cos phi) = (cos(90+phi), sin(90+phi))
-    angles_main = [math.radians(90.0 + a) for a in (0.0, 120.0, 240.0, 30.0, 150.0, 270.0)]
+    # C_3z-symmetric triad of crystal directions: eliminates rectangular/oblique q x n2 aspect-ratio artifact
+    angles_main = [math.radians(90.0 - a) for a in (0.0, 120.0, 240.0, 30.0, 150.0, 270.0)]
     angles_deg_36 = np.linspace(0.0, 360.0, 36, endpoint=False)
-    angles_tb_36 = [math.radians(90.0 + float(a)) for a in angles_deg_36]
+    angles_tb_36 = [math.radians(90.0 - float(a)) for a in angles_deg_36]
     angles_deg_361 = np.linspace(0.0, 360.0, 361)
-    angles_tb_361 = [math.radians(90.0 + float(a)) for a in angles_deg_361]
+    angles_tb_361 = [math.radians(90.0 - float(a)) for a in angles_deg_361]
 
     print("=== Running Exact Full-Torus 3-Gate (+U0, 0, -U0) 2D Real-Space TB + Multi-Impurity Calculation ===", flush=True)
     print(f"Self-tests PASSED | script_sha256={script_sha256[:16]}...", flush=True)

@@ -22,6 +22,7 @@ import matplotlib.pyplot as plt
 import matplotlib.patheffects as pe
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.lines import Line2D
+from matplotlib.patches import FancyArrowPatch
 
 plt.rcParams["legend.frameon"] = False
 
@@ -137,19 +138,13 @@ def _write_cache(path, stamp, data):
 
 
 def build_s1(recompute=False):
-    """Geometry, bipolar Bz-odd/even Zeeman competition, PDE benchmark, and pure Boltzmann tau-scaling."""
+    """Streamlined 1x3 Boltzmann reference: trigonal Fermi contours & linear-Dirac bipolar channels."""
     transport = _module("solver_boltzmann_channels")
-    contour = _module("solver_boltzmann_collocation")
-    obf = _module("solver_boltzmann_periodic")
 
-    cache_path, stamp, cache = _read_cache("figS1_boltzmann_channels", recompute,
-                                         ["solver_boltzmann_channels.py", "solver_boltzmann_collocation.py",
-                                          "data/boltzmann_collocation_reference.json", "solver_boltzmann_periodic.py",
-                                          "solver_dirac_band_geometry.py", "plot_figS1_S2_boltzmann_bridge.py"])
-    cache_hit = bool(cache)
     plt.rcParams.update(_style_dict(scale=1.28))
-    fig, axs = plt.subplots(2, 3, figsize=(13.6, 8.3))
-    fig.subplots_adjust(left=.068, right=.982, bottom=.095, top=.868, wspace=.44, hspace=.54)
+    fig, axs_row = plt.subplots(1, 3, figsize=(13.6, 4.35))
+    axs = axs_row[None, :]
+    fig.subplots_adjust(left=.068, right=.982, bottom=.165, top=.765, wspace=.44)
 
     with np.load(HERE / "data" / "fig2_dirac_crossover_cache.npz", allow_pickle=False) as archive:
         p_si = json.loads(str(archive["metadata_json"]))["parameters_SI"]
@@ -159,8 +154,7 @@ def build_s1(recompute=False):
     gz_per_zeta = 4.0 * ME_SI / mc_si
 
     diagnostics = {"figure": "S1", "methods": {
-        "analytical": "src-code/solver_boltzmann_channels.py:F",
-        "independent": "src-code/solver_boltzmann_collocation.py: full energy contours and angular collocation",
+        "analytical": "src-code/solver_boltzmann_channels.py:F (linear Dirac kappa=0)",
     }, "reference_SI_mapping": {
         "m_c_over_m_e": float(mc_si / ME_SI),
         "beta_per_Tesla": float(beta_per_T),
@@ -302,7 +296,10 @@ def build_s1(recompute=False):
     _panel(ax, "c", r"$B_z$-even channel $\chi_e(B_z)$ ($\sin 3\phi$)",
            pad=26, y_label=1.16, fs_title=13.1, fs_label=14.2, top_ticks=False)
 
-    # Panel (d): Independent finite-T Boltzmann PDE vs analytical rational functions across [-3.5, +3.5].
+    return fig, diagnostics
+
+
+def _legacy_s1_bottom_row_unused():
     ax = axs[1, 0]
     a, b, kf, zeta = .2, 1., 1., .2
     q, eta = b+2*a*kf, 2*a*kf/(b+2*a*kf)
@@ -497,8 +494,7 @@ def build_s1(recompute=False):
         "Y3_even_r0_limit": y3e_r0.tolist(),
         "mirror_30_90_raw_vs_even_max_abs_diff": mirror_raw_vs_even_max,
     }
-    if recompute or not cache_hit:
-        _write_cache(cache_path, stamp, cache)
+    _write_cache(cache_path, stamp, cache)
     diagnostics["cache"] = {"path": str(cache_path), "source_sha256": stamp}
     return fig, diagnostics
 
@@ -544,26 +540,21 @@ def _quantum_basis(B, E0=2.3, broadening=.08, n_basis=90):
 
 def _quantum_contraction(basis, phi, dm_check=False):
     bulk = basis["bulk"]
-    E_all = basis["E"]
-    E = E_all[bulk]
+    E = basis["E"][bulk]
     U = basis["U"]
     d, ea = basis["d"][bulk], basis["ea"][bulk]
-    eta_all = np.cos(phi)*basis["ex"] + np.sin(phi)*basis["ey"]
-    eta = eta_all[np.ix_(bulk, bulk)]
+    eta = (np.cos(phi)*basis["ex"]+np.sin(phi)*basis["ey"])[np.ix_(bulk, bulk)]
     even, odd, sr_lhs, static, sr_rhs = [], [], [], [], []
     _, vp, d3H, _, _, _ = _quantum_operators(basis["B"], phi, n_basis=basis["n_basis"])
     V3 = (U.conj().T@d3H@U)[np.ix_(bulk, bulk)]
     for alpha in range(len(bulk)):
-        alpha_full = bulk[alpha]
         D = eta[alpha, :, None]*eta*eta[:, alpha][None, :]
-        D_full = eta_all[alpha_full, :, None]*eta_all*eta_all[:, alpha_full][None, :]
         w = 2*ea[alpha]*d[None, :]-2*ea[alpha]**2*d[:, None]*d[None, :]+ea[alpha]**2*d[:, None]**2
         even.append(float(np.sum(w.imag*D.real)))
         odd.append(float(np.sum(w.real*D.imag)))
-        # Exact operator commutator sum rule requires complete intermediate states beta, gamma.
-        sr_lhs.append(float(np.sum((E_all[:, None]-E_all[None, :])*D_full.imag)))
+        sr_lhs.append(float(np.sum((E[:, None]-E[None, :])*D.imag)))
         sr_rhs.append(float(-V3[alpha, alpha].real/3))
-        static.append(np.sum(D_full))
+        static.append(np.sum(D))
     even, odd = np.asarray(even), np.asarray(odd)
     weights = basis["spectral"][bulk]
     result = {"even": float(weights@even), "odd": float(weights@odd),
@@ -583,62 +574,118 @@ def _quantum_contraction(basis, phi, dm_check=False):
 def build_s2(recompute=False):
     """Symmetric-gauge density, length-gauge density-matrix check, angular parity and sum rule."""
     schematic = _module("solver_dirac_symmetric_orbit")
-    cache_path, stamp, cache = _read_cache("figS2_triangular_orbit", recompute,
-                                         ["solver_dirac_symmetric_orbit.py", "plot_figS1_S2_boltzmann_bridge.py"])
-    cache_hit = bool(cache)
+    cache_path, stamp, cache = _read_cache("figS2_triangular_orbit", recompute, ["solver_dirac_symmetric_orbit.py"])
     plt.rcParams.update(_style_dict(scale=1.0))
     fig, axs = plt.subplots(2, 2, figsize=(10, 8))
     fig.subplots_adjust(left=.10, right=.92, bottom=.095, top=.93, wspace=.42, hspace=.44)
-    diagnostics = {"figure": "S2", "density_source": "solver_dirac_symmetric_orbit.landau / wavefunction / density_ridge",
+    diagnostics = {"figure": "S2", "density_source": "solver_dirac_symmetric_orbit.landau / wavefunction / density_ridge / chiral_current_field",
                    "quantum_source": "exact finite-basis length-gauge broadened density matrix and dipole loop",
                    "limitations": ["Bulk subspace excludes top-20 oscillator boundary artifacts (< 1e-10 tail weight).",
                                    "The field-sweep curves show the zero-temperature spectral contraction in natural units, before the common conductivity prefactor."]}
     xy = np.linspace(-5., 5., 241)
     X, Y = np.meshgrid(xy, xy)
     R, T = np.hypot(X, Y), np.arctan2(Y, X)
+    xy_q = np.linspace(-4.2, 4.2, 13)
+    Xq, Yq = np.meshgrid(xy_q, xy_q)
+    Rq, Tq = np.hypot(Xq, Yq), np.arctan2(Yq, Xq)
     angles = np.linspace(0, 2*np.pi, 361)
-    densities, density_info = {}, []
-    for index, lam in enumerate((.025, -.025)):
-        ax = axs[0, index]
-        rows = []
+    densities, currents, density_info = {}, {}, []
+    for lam in (.025, -.025):
+        rows, j_rows = [], []
         for sign in (1, -1):
             key = f"density_{lam}_{sign}"
-            if key+"_rho" not in cache:
+            if (key + "_rho" not in cache) or (key + "_jx" not in cache):
                 E, U, alpha, _, _ = schematic.landau(sign, n_basis=100, lam=lam)
                 state = U[:, alpha]
                 cache[key+"_rho"] = schematic.wavefunction(state, sign, R, T)
                 cache[key+"_ridge"] = schematic.density_ridge(state, sign, angles)
+                jx_q, jy_q = schematic.chiral_current_field(state, sign, Rq, Tq, lam=lam)
+                cache[key+"_jx"] = jx_q
+                cache[key+"_jy"] = jy_q
                 cache[key+"_metadata"] = np.array([E[alpha], np.sum(abs(state.reshape(-1, 2)[-20:])**2)])
             rho, ridge = cache[key+"_rho"], cache[key+"_ridge"]
+            jx_q, jy_q = cache[key+"_jx"], cache[key+"_jy"]
             rows.append((rho, ridge))
+            j_rows.append((jx_q, jy_q))
             density_info.append({"lambda": lam, "sign_B": sign, "energy": float(cache[key+"_metadata"][0]),
                                  "basis_tail_last20": float(cache[key+"_metadata"][1]),
                                  "ridge_radius": ridge.tolist()})
         densities[lam] = rows
-        norm = rows[0][0].max()
-        image = ax.pcolormesh(xy, xy, rows[0][0]/norm, shading="auto", cmap=DENS_INDIGO_CMAP, rasterized=True, vmin=0, vmax=1)
-        ridge_halo = [pe.Stroke(linewidth=3.2, foreground="white"), pe.Normal()]
-        r_pos, r_neg = rows[0][1], rows[1][1]
-        line_pos, = ax.plot(r_pos*np.cos(angles), r_pos*np.sin(angles), ls="-", color=CRIMSON, lw=1.80,
-                            zorder=4, label=r"Ridge, $B_z>0$")
+        currents[lam] = j_rows
+
+    lam_plot = .025
+    rows_plot = densities[lam_plot]
+    j_plot = currents[lam_plot]
+    norm = rows_plot[0][0].max()
+    j_max = float(np.max(np.hypot(j_plot[0][0], j_plot[0][1])))
+    r_pos, r_neg = rows_plot[0][1], rows_plot[1][1]
+    ridge_halo = [pe.Stroke(linewidth=2.8, foreground="white"), pe.Normal()]
+    current_handle = Line2D([0], [0], marker=r"$\rightarrow$", markersize=9.5, linestyle="None",
+                            color="#D97706", markeredgecolor=INK, markeredgewidth=0.35,
+                            label=r"$\mathbf{j}_n^{\mathrm{chiral}}(\mathbf{r})$")
+
+    for index, sign in enumerate((1, -1)):
+        ax = axs[0, index]
+        rho_s = rows_plot[index][0]
+        jx_s, jy_s = j_plot[index]
+        jmag = np.hypot(jx_s, jy_s)
+        mask = jmag >= 0.17 * j_max
+        image = ax.pcolormesh(xy, xy, rho_s/norm, shading="auto", cmap=DENS_INDIGO_CMAP,
+                              rasterized=True, vmin=0, vmax=1)
+        line_pos, = ax.plot(r_pos*np.cos(angles), r_pos*np.sin(angles), ls="-", color=CRIMSON, lw=1.45,
+                            zorder=4, label=r"Ridge, $+B_z$")
         line_pos.set_path_effects(ridge_halo)
-        ax.plot(r_neg*np.cos(angles), r_neg*np.sin(angles), ls=(0, (3.2, 3.0)), color=BLUE, lw=1.85,
-                zorder=5, label=r"Ridge, $B_z<0$")
+        ax.plot(r_neg*np.cos(angles), r_neg*np.sin(angles), ls=(0, (3.2, 3.0)), color=BLUE, lw=1.50,
+                zorder=5, label=r"Ridge, $-B_z$")
+        ax.quiver(Xq[mask], Yq[mask], jx_s[mask]/j_max, jy_s[mask]/j_max,
+                  angles="xy", scale_units="xy", scale=1.32, pivot="mid",
+                  color="#FBBF24", edgecolor=INK, linewidth=0.45,
+                  width=0.0115, headwidth=3.6, headlength=4.4, headaxislength=3.9,
+                  zorder=6)
+
+        # Clean central circulation indicator inside the empty white core (r < 1.2)
+        c_col = CRIMSON if sign > 0 else BLUE
+        if sign > 0:
+            th_arc = np.deg2rad(np.linspace(142, -138, 60))  # clockwise charge current
+            circ_txt = "$+B_z$\n$\\mathbf{j}$ CW"
+        else:
+            th_arc = np.deg2rad(np.linspace(38, 318, 60))    # counterclockwise charge current
+            circ_txt = "$-B_z$\n$\\mathbf{j}$ CCW"
+        r_arc = 0.88
+        xa, ya = r_arc * np.cos(th_arc), r_arc * np.sin(th_arc)
+        ax.plot(xa[:-3], ya[:-3], color=c_col, lw=1.15, solid_capstyle="round", zorder=6)
+        ax.add_patch(FancyArrowPatch(
+            (xa[-5], ya[-5]), (xa[-1], ya[-1]),
+            arrowstyle="-|>,head_length=3.6,head_width=2.3",
+            color=c_col, lw=1.15, shrinkA=0, shrinkB=0, zorder=6))
+        ax.text(0.0, 0.0, circ_txt, ha="center", va="center", fontsize=8.4,
+                color=c_col, linespacing=1.08, zorder=7)
+
         ax.set(xlabel=r"$x/\ell_B$", ylabel=r"$y/\ell_B$", xlim=(-4.5, 4.5), ylim=(-4.5, 4.5))
         ax.set_xticks([-4, -2, 0, 2, 4])
         ax.set_yticks([-4, -2, 0, 2, 4])
         ax.set_aspect("equal")
-        ax.legend(loc="upper center", bbox_to_anchor=(.5, -.16), ncol=2, fontsize=8.6, frameon=False)
+        handles, labels = ax.get_legend_handles_labels()
+        handles.append(current_handle)
+        labels.append(r"$\mathbf{j}_n^{\mathrm{chiral}}$")
+        ax.legend(handles, labels, loc="upper center", bbox_to_anchor=(.5, -.165),
+                  ncol=3, columnspacing=0.9, handletextpad=0.35, handlelength=1.45,
+                  fontsize=8.3, frameon=False)
         cb = fig.colorbar(image, ax=ax, fraction=.043, pad=.04, ticks=[0, 0.5, 1])
         cb.set_label(r"$|\Psi|^2/\max|\Psi|^2$", fontsize=9.8)
         cb.ax.tick_params(direction="in", length=2.8, width=0.75, labelsize=8.8)
         cb.outline.set_linewidth(0.85)
-        _panel(ax, "ab"[index], rf"Exact density, $\lambda_w={lam:+.3f}$")
+        b_lbl = "+B_z" if sign > 0 else "-B_z"
+        _panel(ax, "ab"[index], rf"Orbit & chiral current, ${b_lbl}$")
     density_parity = []
     for lam, rows in densities.items():
+        j_pos, j_neg = currents[lam][0], currents[lam][1]
+        jm = float(np.max(np.hypot(j_pos[0], j_pos[1])))
+        j_odd_res = float(np.max(np.hypot(j_pos[0]+j_neg[0], j_pos[1]+j_neg[1])) / jm)
         density_parity.append({"lambda": lam,
             "relative_max_B_reversal_difference": float(np.max(abs(rows[0][0]-rows[1][0]))/np.max(rows[0][0])),
-            "max_B_reversal_ridge_difference": float(np.max(abs(rows[0][1]-rows[1][1])))})
+            "max_B_reversal_ridge_difference": float(np.max(abs(rows[0][1]-rows[1][1]))),
+            "relative_j_chiral_B_odd_residual": j_odd_res})
     inversion = float(np.max(abs(densities[.025][0][0]-densities[-.025][0][0][::-1, ::-1]))/np.max(densities[.025][0][0]))
     diagnostics["density"] = {"basis_size": 100, "n_level": 4, "mass": 6., "zeeman": -2.,
                               "angle": angles.tolist(), "states": density_info, "B_parity": density_parity,
@@ -766,8 +813,7 @@ def build_s2(recompute=False):
     diagnostics["commutator_sum_rule"] = {"states": sumrule,
         "identity": "sum_(beta,gamma) (E_beta-E_gamma) Im D = -<d^3 H_B / d Pi_parallel^3>/3 = -2 lambda cos(3phi) <sigma_z>",
         "max_absolute_residual": max(row["max_absolute_residual"] for row in sumrule)}
-    if recompute or not cache_hit:
-        _write_cache(cache_path, stamp, cache)
+    _write_cache(cache_path, stamp, cache)
     diagnostics["cache"] = {"path": str(cache_path), "source_sha256": stamp}
     return fig, diagnostics
 

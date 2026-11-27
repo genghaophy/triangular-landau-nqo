@@ -17,7 +17,7 @@ Tests:
 4. [Nonlinear NQO, 2omega] Total second-order magnetoconductivity sigma^{(2)}_{uuu}(B, U)
    (summed over BOTH +K and -K valleys at g_s = 0!) is NONZERO for U != 0, vanishes at U = 0,
    flips sign exactly between +U and -U, and has both cos(3*phi_I) and
-   sin(3*phi_I) channels (zero m=1 harmonic). Transport uses manuscript Eq. (2).
+   sin(3*phi_I) channels (zero m=1 harmonic). Transport uses manuscript Eq. (5).
 """
 
 import numpy as np
@@ -174,7 +174,7 @@ def cyclotron_coordinates(N_ll, B):
 
 
 def dipole_loop_sigma2(E, eta, B, mu, gamma_imp):
-    """Exact manuscript Eq. (2), summing all alpha,beta,gamma in the finite LL basis.
+    """EXACT manuscript Eq. (5), all alpha,beta,gamma in the finite LL basis.
 
     No energy-window projection, velocity replacement, or field-parity projection.
     P_ab = (eta**2)_ab eta_ba. Its transpose in the last term is essential.
@@ -200,13 +200,13 @@ def diagonalize_dipoles(N_ll, B, tau, U, v3=0.12):
 
 
 def compute_kubo_1omega_2omega(N_ll, B, tau, U, mu, gamma_imp, phi_I=0.0):
-    """Linear spectral bubble and exact manuscript Eq. (2) nonlinear dipole response."""
+    """Linear spectral bubble and exact Eq. (5) nonlinear dipole response."""
     H, vx, vy = build_blg_landau_hamiltonian(N_ll, B, tau, U)
     E, C = np.linalg.eigh(H)
     vu = C.conj().T @ (np.cos(phi_I)*vx + np.sin(phi_I)*vy) @ C
     d = 1.0 / (mu - E + 1j*gamma_imp)
     A = -d.imag / np.pi
-    sigma1 = 0.5 * abs(B) * np.sum(abs(vu)**2 * np.outer(A, A))
+    sigma1 = abs(B) / 2.0 * np.sum(abs(vu)**2 * np.outer(A, A))
     ex, ey = cyclotron_coordinates(N_ll, B)
     eta = C.conj().T @ (np.cos(phi_I)*ex + np.sin(phi_I)*ey) @ C
     return float(sigma1), dipole_loop_sigma2(E, eta, B, mu, gamma_imp), E

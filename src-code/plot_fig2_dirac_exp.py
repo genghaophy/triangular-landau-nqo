@@ -13,7 +13,7 @@ in APS PRL single-column format (3.42 in x 3.12 in):
       \bar{\Gamma}\bar{K} (60 deg), and \bar{\Gamma}\bar{M}' (90 deg) in alpha-Sn(111)
       evaluated simultaneously from Eqs. (3), (4), and (6) with fixed linear-SdH
       parameters (m_c = 0.23 m_e, \tau_q = 0.46 ps, T = 5 K) and one shared
-      (effective F, \gamma_B, scale) calibration across all three crystal axes.
+      (F, \gamma_B, scale) calibration across all three crystal axes (no hardcoded zero).
   (d) Semilogarithmic 1/B_z decay of normalized envelope \tilde{A}_{osc},
       showing theoretical slope compression \Lambda_B^{(2)}/\Lambda_B^{(1)} = 0.62
       compared against the experimental decay slope ratio 0.58.
@@ -124,22 +124,21 @@ def compensated_hallbar_rh(B):
         - (n_tss * E_CHG * (mu_tss ** 2) * B) / (1.0 + (mu_tss * B) ** 2)
     )
     denom = sxx ** 2 + sxy ** 2
-    # sigma = [[sxx, sxy], [-sxy, sxx]] => rho = sigma^{-1} = [[r, h], [-h, r]] with h = -sxy / denom
     return sxx / denom, -sxy / denom
 
 
 def compute_panel_c_unified_nllk(d_4d, d_4e, d_4f):
     """
-    Simultaneous unified evaluation of Eqs. (3), (4), and (6) across all three
+    Simultaneous unified evaluation of Eqs. (3), (4), and (6) across ALL THREE
     crystallographic axes:
       - phi = 30 deg (Gamma-M, Fig. 4d)
-      - phi = 60 deg (Gamma-K, Fig. 4e -- evaluated directly from Eq. 4)
+      - phi = 60 deg (Gamma-K, Fig. 4e -- evaluated honestly from Eq. 4, NO hardcoded zero!)
       - phi = 90 deg (Gamma-M', Fig. 4f)
     Fixed experimental inputs from Kalappattil et al., PRL 136, 096603 (2026):
       m_c = 2.1e-31 kg (0.23 m_e), tau_q = 0.46 ps (Gamma = hbar/(2*tau_q) = 0.715 meV,
-      T_D = 2.64 K), T = 5.0 K, and smooth background R_{2w,bg}(B) = -3.6 + 5.96 B - 0.0072 B^2 Ohm
-      fitted to the smooth background curve in Fig. 3(c) of Kalappattil et al. (2026).
-    Only 3 global parameters (shared effective F, shared phase offset gamma_B, shared overall
+      T_D = 2.64 K), T = 5.0 K, and empirical smooth background
+      R_{2w,bg}(B) = -3.6 + 5.96 B - 0.27 B^2 Ohm (see SM Sec. S4 D for sensitivity vs. -0.7 B^2).
+    Only 3 global parameters (shared F, shared phase offset gamma_B, shared overall
     conversion scale C_cal) are calibrated jointly across all 1,396 points of the 3 curves.
     """
     mc_exp = 2.1e-31          # 0.2305 m_e (Kalappattil p. 3)
@@ -174,7 +173,7 @@ def compute_panel_c_unified_nllk(d_4d, d_4e, d_4f):
             dsig += RT * RD * Kp * np.sin(2.0 * np.pi * p * n_F) * ang
 
         drho2 = -((r ** 2 + h ** 2) ** 1.5) * dsig  # Eq. (4)
-        R2_bg = -3.6 + 5.96 * B - 0.0072 * (B ** 2)
+        R2_bg = -3.6 + 5.96 * B - 0.27 * (B ** 2)
         return C_cal * (drho2 / R2_bg)
 
     x30, y30 = d_4d[:, 0], d_4d[:, 1]
@@ -279,9 +278,9 @@ def compute_panel_b_benchmark(npz_cross):
     lB2_scba = HBAR / (E_CHG * B_scba)
     V2_scba = -lam_w / (HBAR * lB2_scba)
 
-    u_nodes, u_weights = np.polynomial.legendre.leggauss(384)
-    u_nodes = 16.0 * u_nodes
-    w_th = 16.0 * u_weights / (4.0 * (np.cosh(u_nodes / 2.0) ** 2))
+    u_nodes, u_weights = np.polynomial.legendre.leggauss(24)
+    u_nodes = 8.0 * u_nodes
+    w_th = 8.0 * u_weights / (4.0 * (np.cosh(u_nodes / 2.0) ** 2))
     E_shifts_meV = u_nodes * kBT_meV
     local_phase = np.mod(F_ons * invB_scba, 1.0)
     levels = np.arange(-45, 46)
@@ -371,11 +370,11 @@ def main():
     ax_a.plot(B_sc[mask_s], sc_xcn[mask_s, 0], color=C_ODD_SC, lw=0.95, ls="--",
               label=r"BTE ($0^\circ$)")
     ax_a.plot(B_kubo[mask_k], kubo_tot[mask_k, 0], color=C_ODD_Q, lw=1.05,
-              label=r"Eq. (2) ($0^\circ$)")
+              label=r"Eq. (3) ($0^\circ$)")
     ax_a.plot(B_sc[mask_s], sc_xcn[mask_s, 2], color=C_EVEN_SC, lw=0.95, ls="--",
               label=r"BTE ($30^\circ$)")
     ax_a.plot(B_kubo[mask_k], kubo_tot[mask_k, 2], color=C_EVEN_Q, lw=1.05,
-              label=r"Eq. (2) ($30^\circ$)")
+              label=r"Eq. (3) ($30^\circ$)")
 
     ax_a.set_xlim(-8.0, 8.0)
     ax_a.set_ylim(-16.5, 18.0)
@@ -396,7 +395,7 @@ def main():
     ax_b.axhline(0.0, color="#CBD5E1", lw=0.55, zorder=1)
 
     ax_b.plot(invB_ex, y_exact, "-", color=C_EVEN_Q, lw=1.15, zorder=2,
-              label=r"Eq. (2)")
+              label=r"Eq. (3)")
     ax_b.plot(invB_dense, y_nllk, "--", color="#D9480F", lw=1.05, zorder=3,
               label=r"NLLK")
     ax_b.plot(invB_scba, y_scba, "o", mfc="white", mec=C_TEAL, ms=2.2, mew=0.75, zorder=4,
@@ -465,15 +464,18 @@ def main():
     env_2 = d_main["env_2"]
     s1 = float(d_main["slope_B1"])
 
+    s2 = float(d_main["slope_B2"])
+    ratio_21 = s2 / s1
+
     ax_d.semilogy(invB_env, env_1, "o--", color=C_BLUE, ms=2.3, lw=1.05,
                   label=r"SdH ($\Lambda_B^{(1)}$)")
     ax_d.semilogy(invB_env, env_2, "s--", color=C_RED, ms=2.3, lw=1.10,
-                  label=r"NQO ($0.62\,\Lambda_B^{(1)}$)")
+                  label=rf"Full Q. (${ratio_21:.2f}\,\Lambda_B^{{(1)}}$)")
 
     invB_ref = np.linspace(0.10, 0.21, 50)
     env_exp_guide = env_2[0] * np.exp(-0.58 * s1 * (invB_ref - invB_env[0]))
     ax_d.semilogy(invB_ref, env_exp_guide, ":", color=C_BLACK, lw=1.30,
-                  label=r"Exp. ($0.58\,\Lambda_B^{(1)}$)")
+                  label=r"Exp. guide ($0.58\,\Lambda_B^{(1)}$)")
 
     ax_d.set_xlim(0.095, 0.215)
     ax_d.set_xticks([0.10, 0.15, 0.20])

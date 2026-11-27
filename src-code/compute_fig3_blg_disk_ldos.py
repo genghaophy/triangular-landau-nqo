@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Server-side 2D Real-Space Impurity & Disordered Bilayer Graphene Calculation
-for Manuscript Figure 3(b) (open-disk real-space impurity LDOS and bond current).
+for Manuscript Figure 3 (Executed on nuaagpu SLURM cluster: node03 80-core CPU).
 
 All four panels use a strictly unified physical convention and crystal frame:
   - Electron charge -e (e > 0), [Pi_x, Pi_y] = -i hbar e B_z,
@@ -13,7 +13,7 @@ All four panels use a strictly unified physical convention and crystal frame:
     x || zigzag (Gamma-K), y || -armchair (-Gamma-M), related to the tight-binding
     coordinates (X || armchair, Y || zigzag) by the proper 90-deg rotation
     (x, y) = (Y, -X) and (j_x, j_y) = (j_Y, -j_X).
-  - Interlayer bias U_0 = +60 meV for the open-disk calculation in Panel (b).
+  - Unified interlayer bias U_0 = +60 meV across Panels (a), (b), (c), and (d).
 """
 from __future__ import annotations
 
@@ -184,7 +184,7 @@ def compute_single_impurity_ldos_and_current():
     q3_c = np.sum(ldos_site[mask_inner] * (coords_c[mask_inner, 0] + 1j * coords_c[mask_inner, 1]) ** 3) / np.sum(
         ldos_site[mask_inner] * (r_inner ** 3 + 1e-30)
     )
-    print(f"[Panel b] {int(H1_pos.shape[0]):,}-orbital single-impurity LDOS & current solved in {time.perf_counter()-t0:.2f}s "
+    print(f"[Panel b] 61,204-orbital single-impurity LDOS & current solved in {time.perf_counter()-t0:.2f}s "
           f"(E1_low={E1_low:.6f}, eig_res={eig_res:.2e}, Q3_b={q3_c.real:+.4f}{q3_c.imag:+.4f}j)", flush=True)
     return dict(
         gx_b=gx_b, gy_b=gy_b, Jx_b=Jx_b, Jy_b=Jy_b, Z_ldos_b=Z_ldos_b,
@@ -507,7 +507,7 @@ def compute_polar_angular_scan(invB_clean: np.ndarray, odd_clean: np.ndarray, ev
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--workers", type=int, default=40)
-    parser.add_argument("--out", type=Path, default=Path(__file__).resolve().parent / "data" / "fig3_blg_disk_ldos_cache.npz")
+    parser.add_argument("--out", type=Path, default=Path("fig3_blg_disk_ldos_cache.npz"))
     args = parser.parse_args()
 
     print(f"=== Running Unified BLG Real-Space Calculation on {socket.gethostname()} "

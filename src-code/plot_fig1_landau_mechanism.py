@@ -1,486 +1,676 @@
 #!/usr/bin/env python3
-"""Two-Column Figure 1 (Mechanism Schematic for PRL):
-  (a) Equilibrium orbit: exact symmetric-gauge |Psi_n(r)|^2 (n=4, m_g=0) for +B_z
-      and -B_z, showing B_z-even triangular ridge and B_z-odd chiral current j_n^chiral.
-  (b) 3-step dipole loop: channel-neutral bare Landau ladder |n>..|n+3> + H_w mixing (top)
-      and closed 3-step eigenstate ring D_{alpha beta gamma} (bottom), splitting into
-      Re D (B_z-even, indigo) and Im D (B_z-odd, red).
-  (c) Driven wavepacket: B_z-even orbital polarization (side vs corner, E perp side)
-      vs B_z-odd dissipative chiral diode (short flat path L under +E vs longer damped
-      two-side return path 2L under -E, E || side).
-  (d) Angular parity: 2x2 polar 3phi rose matrix for +B_z and -B_z.
-"""
-from pathlib import Path
-import os
-import sys
-import tempfile
-os.environ.setdefault("MPLCONFIGDIR", str(Path(tempfile.gettempdir()) / "fig1v2-mpl"))
-os.environ.setdefault("XDG_CACHE_HOME", str(Path(tempfile.gettempdir()) / "fig1v2-cache"))
+"""Production script for Main Text Figure 1 (native PRL double-column: 178 x 92 mm).
+Standardized condensed-matter magnetotransport terminology aligned with Kubo (1959),
+Ando & Uemura (1974), Dmitriev et al. (RMP 2012), and the manuscript text:
 
+  Left stage rail : 1. Filling -> 2. Orbit -> 3. Scattering -> 4. Signal
+  Three columns   : (a) Linear SdH (+E_y)
+                    (b) Static octupole (+-E_y)
+                    (c) Chiral circulation (+-E_x)
+
+Outputs:
+  - ../figures/fig1_landau_mechanism.{pdf,svg} (600 dpi native 178 x 92 mm)
+  - automated PyMuPDF zero-overlap, zero-divider-crossing & zero-clipping verification
+"""
+from __future__ import annotations
+
+from pathlib import Path
 import numpy as np
 import matplotlib
-import matplotlib.text
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.colors import LinearSegmentedColormap, Normalize, to_rgba
-from matplotlib.collections import LineCollection
-from matplotlib.patches import FancyArrowPatch, Circle
+from matplotlib.patches import FancyArrowPatch, Rectangle
+from matplotlib.text import Text
 import matplotlib.patheffects as pe
+import pymupdf as fitz
 
-SRC_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(SRC_DIR))
-from svg_utils import sanitize_svg_file
-
-ROOT = SRC_DIR.parent
-CACHE = ROOT / "src-code/data/fig1_landau_orbit_cache.npz"
-OUT = ROOT / "figures/fig1_landau_mechanism"
-ARTIFACT_PNG = ROOT / "figures/supplemental_previews/fig1_landau_mechanism_preview.png"
+ROOT_DIR = Path(__file__).resolve().parent.parent
+OUT_DIR = ROOT_DIR / "figures"
+OUT_ARC_PDF = OUT_DIR / "fig1_landau_mechanism.pdf"
+OUT_ARC_SVG = OUT_DIR / "fig1_landau_mechanism.svg"
 
 plt.rcParams.update({
     "font.family": "STIXGeneral",
     "mathtext.fontset": "stix",
-    "font.size": 8.4,
+    "font.size": 8.2,
+    "axes.labelsize": 8.2,
+    "axes.titlesize": 9.0,
+    "xtick.labelsize": 7.8,
+    "ytick.labelsize": 7.8,
     "legend.frameon": False,
-    "axes.linewidth": 0.60,
+    "axes.linewidth": 0.65,
+    "axes.edgecolor": "#222222",
+    "text.color": "#222222",
     "pdf.fonttype": 42,
     "ps.fonttype": 42,
     "svg.fonttype": "none",
-    "savefig.transparent": False,
+    "axes.unicode_minus": True,
 })
 
-INK = "#141A24"        # Channel-neutral black/charcoal (E-field, states, operators, ladder)
-MUTED = "#526071"      # Channel-neutral slate (secondary structure, geometry tags)
-GRID = "#D0D8E2"
-ODD_COL = "#B5381A"    # Strictly B_z-odd chiral-current channel (cos 3phi)
-EVEN_COL = "#281E68"   # Strictly B_z-even orbital-polarization channel (sin 3phi)
+# High-contrast Okabe-Ito semantic palette (strict 1-to-1 physical mapping)
+ORANGE = "#D95300"      # Excess occupation (+delta N) & internal shift Delta eta
+ORANGE_DARK = "#9A3412" # High-contrast '+' / '++' markers
+BLUE = "#0072B2"        # Depletion (-delta N)
+BLUE_DARK = "#07477A"   # High-contrast '-' marker
+CHARCOAL = "#1F2937"    # Orbit contours, equations, charge current j, +B_z solid trace
+INDIGO = "#2E2A6E"      # Chiral cyclotron motion arrows (e^-, +B_z)
+SLATE = "#526071"       # Secondary labels & left stage rail
+GRAY_LINE = "#CBD5E1"   # Subtle hairlines & reference circles
+GRAY_DASH = "#7D8897"   # -B_z dashed waveform
+TEAL = "#0F766E"        # Guiding-center shift Delta R & new guiding center
+BAND_TINT = "#F8FAFC"   # Subtle alternating row tint
+WHITE_HALO = [pe.Stroke(linewidth=1.8, foreground="white"), pe.Normal()]
 
-DENS_CMAP = LinearSegmentedColormap.from_list(
-    "dens_indigo", ["#FFFFFF", "#F2F1FA", "#D6D3EE", "#948EC9", "#4E4498", "#281E68"]
-)
+W_MM = 178.0
+H_MM = 92.0
+EPS_TRI = 0.098         # Strictly convex C3v downward triangle (kappa_min = 0.025 > 0)
+ROW_DIVIDERS_MM = (14.8, 31.6, 59.4, 74.0)
 
 
-def arrow(ax, p0, p1, color, lw=1.0, ms=5.8, rad=0.0, z=5, ls="-", alpha=1.0):
-    cs = f"arc3,rad={rad}" if rad else "arc3,rad=0"
+def axes_mm(fig, x: float, top: float, w: float, h: float):
+    return fig.add_axes([
+        x / W_MM,
+        1.0 - (top + h) / H_MM,
+        w / W_MM,
+        h / H_MM,
+    ])
+
+
+def text_mm(fig, x: float, y_top: float, s: str, **kw):
+    return fig.text(x / W_MM, 1.0 - y_top / H_MM, s, **kw)
+
+
+def add_arrow(ax, p0, p1, color=CHARCOAL, lw=1.15, hl=3.6, hw=2.3, ls="-", z=8):
     ax.add_patch(FancyArrowPatch(
-        p0, p1, connectionstyle=cs,
-        arrowstyle=f"-|>,head_length={0.33*ms},head_width={0.21*ms}",
-        lw=lw, linestyle=ls, color=color, alpha=alpha, shrinkA=0, shrinkB=0, zorder=z
+        p0, p1,
+        arrowstyle=f"-|>,head_length={hl},head_width={hw}",
+        color=color, lw=lw, linestyle=ls, shrinkA=0, shrinkB=0, zorder=z,
     ))
 
 
-def double_arrow(ax, p0, p1, color, lw=1.0, ms=5.0, z=5):
-    ax.add_patch(FancyArrowPatch(
-        p0, p1, connectionstyle="arc3,rad=0",
-        arrowstyle=f"<|-|>,head_length={0.32*ms},head_width={0.20*ms}",
-        lw=lw, color=color, shrinkA=0, shrinkB=0, zorder=z
-    ))
+def tri_r(th):
+    return 1.0 + EPS_TRI * np.sin(3.0 * th)
 
 
-def fading_polyline_with_head(ax, pts, color, lw_start=1.38, lw_end=0.64,
-                              alpha_start=0.90, alpha_end=0.30, z=5.0, head_ms=5.0):
-    """Draw a smooth polyline that tapers in width and fades in opacity (dissipative decay)."""
-    pts = np.asarray(pts, dtype=float)
-    diffs = np.diff(pts, axis=0)
-    seg_lens = np.hypot(diffs[:, 0], diffs[:, 1])
-    s = np.concatenate([[0.0], np.cumsum(seg_lens)])
-    s_fine = np.linspace(0.0, s[-1], 90)
-    x_fine = np.interp(s_fine, s, pts[:, 0])
-    y_fine = np.interp(s_fine, s, pts[:, 1])
-
-    pts_fine = np.column_stack([x_fine[:-3], y_fine[:-3]])
-    segments = np.stack([pts_fine[:-1], pts_fine[1:]], axis=1)
-    n_seg = len(segments)
-    u = np.linspace(0.0, 1.0, n_seg)
-    r, g, b, _ = to_rgba(color)
-    colors = [(r, g, b, float(alpha_start + (alpha_end - alpha_start) * ui)) for ui in u]
-    lws = [float(lw_start + (lw_end - lw_start) * ui) for ui in u]
-    lc = LineCollection(segments, colors=colors, linewidths=lws, capstyle="round", zorder=z)
-    ax.add_collection(lc)
-
-    arrow(ax, (x_fine[-6], y_fine[-6]), (x_fine[-1], y_fine[-1]),
-          color=color, lw=lw_end, ms=head_ms, z=z + 0.2, alpha=max(alpha_end + 0.08, 0.48))
+def draw_origin_reticle(ax, cx: float, cy: float, r: float = 0.072):
+    ax.plot([cx - r, cx + r], [cy, cy], color=SLATE, lw=0.65, zorder=6)
+    ax.plot([cx, cx], [cy - r, cy + r], color=SLATE, lw=0.65, zorder=6)
 
 
-def frame(ax, lim, xlabel, ylabel, show_axes_labels=True):
-    ax.set_xlim(-lim, lim)
-    ax.set_ylim(-lim, lim)
-    ax.set_aspect("equal")
-    ax.set_xticks([])
-    ax.set_yticks([])
-    for s in ax.spines.values():
-        s.set_edgecolor("#D0D7E2")
-        s.set_linewidth(0.50)
-    arrow(ax, (-0.92 * lim, 0.0), (0.95 * lim, 0.0), "#B8C4D4", lw=0.52, ms=4.2, z=2.0)
-    arrow(ax, (0.0, -0.92 * lim), (0.0, 0.95 * lim), "#B8C4D4", lw=0.52, ms=4.2, z=2.0)
-    if show_axes_labels:
-        ax.text(0.92 * lim, -0.07 * lim, xlabel, ha="right", va="top", fontsize=7.8, color=MUTED)
-        ax.text(0.08 * lim, 0.93 * lim, ylabel, ha="left", va="top", fontsize=7.8, color=MUTED)
-
-
-def draw_equilibrium_rspace(ax, d, i, density_norm, badge_text):
-    xy, rho = d["xy"], d["density"][i]
-    th = d["angle"]
-    lim = 4.82
-    half_px = 0.5 * (xy[1] - xy[0])
-    extent = [xy[0] - half_px, xy[-1] + half_px, xy[0] - half_px, xy[-1] + half_px]
-
-    ax.imshow(rho, extent=extent, origin="lower", cmap=DENS_CMAP,
-              norm=density_norm, interpolation="bilinear", rasterized=True, zorder=0)
-    frame(ax, lim, r"$x$", r"$y$", show_axes_labels=(i == 0))
-
-    ax.plot(*d["orbit_circle"], color=MUTED, lw=0.52, ls=(0, (2.0, 2.0)), zorder=3)
-
-    rr = d["ridge_r"][i]
-    line, = ax.plot(rr * np.cos(th), rr * np.sin(th), color=EVEN_COL, lw=1.18, zorder=4.5)
-    line.set_path_effects([pe.Stroke(linewidth=1.7, foreground="white"), pe.Normal()])
-
-    for j, a in enumerate(np.deg2rad([270, 30, 150])):
-        r_ap = float(np.interp(a, th, rr))
-        r_start = 1.55 if j == 0 else 1.95
-        lw_lobe = 1.00 if j == 0 else 0.75
-        arrow(ax, (r_start * np.cos(a), r_start * np.sin(a)),
-              (r_ap * np.cos(a), r_ap * np.sin(a)),
-              EVEN_COL, lw=lw_lobe, ms=5.8 if j == 0 else 4.8, z=5.5)
-        ax.plot(r_ap * np.cos(a), r_ap * np.sin(a), "o", ms=2.0 if j == 0 else 1.5, color=EVEN_COL, zorder=6)
-    ax.plot(0, 0, "o", ms=1.6, color=INK, zorder=6.5)
-
-    clockwise = (i == 0)
-    rf = d["flow_r"][i]
-    for base_deg in (90, 210, 330):
-        a0, a1 = (base_deg + 22, base_deg - 22) if clockwise else (base_deg - 22, base_deg + 22)
-        t_arc = np.deg2rad(np.linspace(a0, a1, 35))
-        r_arc = np.interp(np.mod(t_arc, 2.0 * np.pi), th, rf)
-        xj, yj = r_arc * np.cos(t_arc), r_arc * np.sin(t_arc)
-        lw_c = 1.00 if base_deg == 90 else 0.78
-        ms_c = 5.6 if base_deg == 90 else 4.8
-        ax.plot(xj[:-4], yj[:-4], color=ODD_COL, lw=lw_c, solid_capstyle="round", zorder=6)
-        arrow(ax, (xj[-6], yj[-6]), (xj[-1], yj[-1]), ODD_COL, lw=lw_c, ms=ms_c, z=6)
-
-    ax.text(-0.90 * lim, 0.90 * lim, badge_text, ha="left", va="top",
-            fontsize=8.2, color=INK,
-            path_effects=[pe.Stroke(linewidth=2.2, foreground="white"), pe.Normal()], zorder=8)
-
-
-def draw_landau_ring(ax):
-    """Panel (b): Channel-neutral bare ladder (top) and 3-step loop D_{alpha beta gamma} (bottom);
-    channel colors appear strictly at the parity split into Re D (indigo) and Im D (red).
+def draw_vivid_occupation(ax, mode: str, is_triangle: bool, scale: float = 1.0,
+                          cx: float = 0.0, cy: float = 0.0, show_ref_circle: bool = False):
+    """Seamless single-polygon occupation ribbons (pure width encoding, zero seams,
+    exact area conservation in cyclotron-motion steady state, vanishing on a circle).
     """
-    ax.set_xlim(-1.42, 1.42)
-    ax.set_ylim(-2.26, 2.26)
-    ax.set_aspect("equal")
+    n_pts = 720
+    th = np.linspace(0.0, 2.0 * np.pi, n_pts, endpoint=False)
+    r_base = tri_r(th) if is_triangle else np.ones_like(th)
+    x0 = r_base * np.cos(th)
+    y0 = r_base * np.sin(th)
+    ds = np.hypot(np.gradient(x0, th), np.gradient(y0, th))
+
+    if mode == "linear_y":
+        w = y0 / np.max(np.abs(y0))
+    elif mode == "y2":
+        w = (y0 ** 2) / np.max(y0 ** 2)
+    elif mode == "x2_inj":
+        w = (x0 ** 2) / np.max(x0 ** 2)
+    elif mode in ("x2_flight", "x2_flight_neg"):
+        w_inj = x0 ** 2
+        eps_factor = (EPS_TRI / 0.098) if is_triangle else 0.0
+        if mode == "x2_flight":
+            ang_pile, ang_dep = 138.0, 34.0
+        else:
+            ang_pile, ang_dep = 42.0, 146.0
+        shift_transfer = 0.62 * eps_factor * (
+            np.exp(-((np.mod(th - np.deg2rad(ang_pile) + np.pi, 2*np.pi) - np.pi) / 0.56) ** 2)
+            - 0.78 * np.exp(-((np.mod(th - np.deg2rad(ang_dep) + np.pi, 2*np.pi) - np.pi) / 0.54) ** 2)
+        )
+        w_raw = np.maximum(0.0, w_inj + shift_transfer)
+        w_conserved = w_raw * (float(np.sum(w_inj * ds)) / float(np.sum(w_raw * ds)))
+        w = w_conserved / np.max(w_conserved)
+    else:
+        raise ValueError(mode)
+
+    th_c = np.append(th, th[0])
+    r_c = scale * np.append(r_base, r_base[0])
+    w_c = np.append(w, w[0])
+
+    if show_ref_circle:
+        ax.plot(cx + scale * np.cos(th_c), cy + scale * np.sin(th_c),
+                color="#94A3B8", lw=0.70, ls=(0, (2.2, 1.8)), zorder=1)
+
+    for max_half, alpha_val, z_lay in ((0.27 * scale, 0.24, 2), (0.20 * scale, 0.86, 3)):
+        for sign_val, col in ((1, ORANGE), (-1, BLUE)):
+            w_part = np.maximum(0.0, sign_val * w_c)
+            if np.max(w_part) < 1e-4:
+                continue
+            hw = max_half * w_part
+            ro = r_c + hw
+            ri = np.maximum(0.08 * scale, r_c - hw)
+            xp = cx + np.concatenate([ro * np.cos(th_c), (ri * np.cos(th_c))[::-1]])
+            yp = cy + np.concatenate([ro * np.sin(th_c), (ri * np.sin(th_c))[::-1]])
+            ax.fill(xp, yp, facecolor=col, edgecolor="none", alpha=alpha_val, antialiased=True, zorder=z_lay)
+
+    ax.plot(cx + r_c * np.cos(th_c), cy + r_c * np.sin(th_c), color=CHARCOAL, lw=1.0, zorder=5)
+
+
+def draw_spectral_icon(ax, kind: str, show_A_label: bool = True):
+    E = np.linspace(-1.85, 1.85, 320)
+    G = 0.52
+    if kind == "peak":
+        E0, mu, dE = 0.0, 0.0, 0.40
+    else:
+        E0, mu, dE = 0.46, 0.0, 0.44
+
+    A = (G / np.pi) / ((E - E0) ** 2 + G ** 2)
+    A_pk = (G / np.pi) / (G ** 2)
+    A_mu = (G / np.pi) / ((mu - E0) ** 2 + G ** 2)
+
+    ax.plot(E, A, color=CHARCOAL, lw=1.05, zorder=5)
+    ax.plot([-1.85, 1.85], [0, 0], color=GRAY_LINE, lw=0.6, zorder=1)
+    ax.fill_between(E[E <= mu - dE], 0, A[E <= mu - dE], color="#E5E7EB", alpha=0.80, zorder=1)
+
+    if kind == "peak":
+        m_n = (E >= mu - dE) & (E <= mu)
+        m_p = (E >= mu) & (E <= mu + dE)
+        ax.fill_between(E[m_n], 0, A[m_n], color=BLUE, alpha=0.72, zorder=2)
+        ax.fill_between(E[m_p], 0, A[m_p], color=ORANGE, alpha=0.82, zorder=2)
+        ax.plot([mu, mu], [0, A_pk * 1.08], color=CHARCOAL, lw=0.65, ls=":", zorder=6)
+        ax.text(mu, A_pk * 1.12, r"$\mu$", ha="center", va="bottom", fontsize=8.0, color=CHARCOAL)
+    else:
+        m_n = (E >= mu - dE) & (E <= mu)
+        m_p = (E >= mu) & (E <= mu + dE)
+        ax.fill_between(E[m_n], 0, A[m_n], color="#E5E7EB", alpha=0.65, zorder=2)
+        ax.fill_between(E[m_p], 0, A_mu, color="#E5E7EB", alpha=0.65, zorder=2)
+        ax.fill_between(E[m_n], A[m_n], A_mu, color=ORANGE, alpha=0.95, zorder=4)
+        ax.fill_between(E[m_p], A_mu, A[m_p], color=ORANGE, alpha=0.95, zorder=4)
+        ax.plot([mu - dE - 0.18, mu + dE + 0.18], [A_mu, A_mu], color=SLATE, lw=0.65, ls="--", zorder=6)
+        ax.plot([mu, mu], [0, A_pk * 1.08], color=CHARCOAL, lw=0.65, ls=":", zorder=6)
+        ax.text(mu - 0.10, A_pk * 1.12, r"$\mu$", ha="right", va="bottom", fontsize=8.0, color=CHARCOAL)
+        ax.text(mu + 0.12, A_pk * 1.12, r"$A'>0$", ha="left", va="bottom", fontsize=7.9, color=ORANGE)
+
+    if show_A_label:
+        ax.text(-1.82, A_pk * 0.92, r"$A(\varepsilon)$", ha="left", va="center", fontsize=7.7, color=SLATE)
+    ax.text(1.89, 0.06 * A_pk, r"$\varepsilon$", ha="left", va="center", fontsize=7.6, color=SLATE)
+
+    ax.set_xlim(-1.90, 2.16)
+    ax.set_ylim(-0.10 * A_pk, A_pk * 1.66)
     ax.axis("off")
 
-    # Top half: Bare Landau ladder |n>, |n+1>, |n+2>, |n+3> (strictly neutral INK / MUTED)
-    y_lvls = [0.54, 1.06, 1.58, 2.10]
-    lvl_labels = [r"$|n\rangle$", r"$|n\!+\!1\rangle$", r"$|n\!+\!2\rangle$", r"$|n\!+\!3\rangle$"]
-    x_bar0, x_bar1 = -0.60, 0.32
 
-    for i, (yl, lbl) in enumerate(zip(y_lvls, lvl_labels)):
-        col_bar = INK if i in (0, 3) else "#7B8798"
-        lw_bar = 1.35 if i in (0, 3) else 0.92
-        ax.plot([x_bar0, x_bar1], [yl, yl], color=col_bar, lw=lw_bar, solid_capstyle="round", zorder=3)
-        ax.text(x_bar0 - 0.10, yl, lbl, ha="right", va="center", fontsize=7.8,
-                color=INK if i in (0, 3) else MUTED)
-
-    x_step = -0.14
-    for k in range(3):
-        arrow(ax, (x_step, y_lvls[k] + 0.05), (x_step, y_lvls[k + 1] - 0.05), INK, lw=1.15, ms=5.1, z=4)
-        ax.text(x_step - 0.10, 0.5 * (y_lvls[k] + y_lvls[k + 1]), r"$+1$",
-                ha="right", va="center", fontsize=7.0, color=INK)
-
-    ax.add_patch(FancyArrowPatch(
-        (x_bar1 + 0.04, y_lvls[3] - 0.02), (x_bar1 + 0.04, y_lvls[0] + 0.02),
-        connectionstyle="arc3,rad=-0.38",
-        arrowstyle="<|-|>,head_length=1.8,head_width=1.15",
-        lw=1.12, linestyle=(0, (2.2, 1.6)), color=MUTED, shrinkA=0, shrinkB=0, zorder=4
-    ))
-    ax.text(0.74, 0.5 * (y_lvls[0] + y_lvls[3]) + 0.16, r"$H_w$", ha="left", va="center",
-            fontsize=8.0, color=INK)
-    ax.text(0.72, 0.5 * (y_lvls[0] + y_lvls[3]) - 0.16, r"$\Delta n\!=\!\pm 3$", ha="left", va="center",
-            fontsize=7.1, color=MUTED)
-
-    ax.plot([-1.22, 1.22], [0.22, 0.22], color="#E2E8F0", lw=0.55)
-
-    # Bottom half: Closed 3-step eigenstate loop D_{alpha beta gamma} (strictly neutral INK / MUTED)
-    R_ring = 0.64
-    cy = -0.92
-    t = np.linspace(0, 2 * np.pi, 361)
-    ax.plot(R_ring * np.cos(t), cy + R_ring * np.sin(t), color="#E2E8F0", lw=0.80, ls=(0, (2.5, 2.0)), zorder=1)
-
-    ang_a, ang_g, ang_b = np.deg2rad(-90.0), np.deg2rad(150.0), np.deg2rad(30.0)
-    pa = np.array([R_ring * np.cos(ang_a), cy + R_ring * np.sin(ang_a)])
-    pg = np.array([R_ring * np.cos(ang_g), cy + R_ring * np.sin(ang_g)])
-    pb = np.array([R_ring * np.cos(ang_b), cy + R_ring * np.sin(ang_b)])
-
-    r_node = 0.20
-    for p, lbl, lw_n in [
-        (pa, r"$|\alpha\rangle$", 1.22),
-        (pg, r"$|\gamma\rangle$", 1.02),
-        (pb, r"$|\beta\rangle$", 1.02),
-    ]:
-        circ = Circle(p, r_node, facecolor="#F8FAFC", edgecolor=INK, lw=lw_n, zorder=4)
-        ax.add_patch(circ)
-        ax.text(p[0], p[1], lbl, ha="center", va="center", fontsize=8.2, color=INK, zorder=5)
-
-    def ring_arc(deg0, deg1, col, lw=1.25, dashed=False):
-        tt = np.deg2rad(np.linspace(deg0, deg1, 40))
-        xx, yy = R_ring * np.cos(tt), cy + R_ring * np.sin(tt)
-        ls = (0, (2.2, 1.5)) if dashed else "-"
-        ax.plot(xx[:-5], yy[:-5], color=col, lw=lw, ls=ls, zorder=3)
-        arrow(ax, (xx[-7], yy[-7]), (xx[-1], yy[-1]), col, lw=lw, ms=5.8, z=3.5)
-
-    ring_arc(-110, -190, INK, lw=1.25, dashed=False)
-    ring_arc(130, 50, INK, lw=1.25, dashed=False)
-    ring_arc(10, -70, MUTED, lw=1.20, dashed=True)
-
-    ax.text(-0.74, cy - 0.20, r"$eE\eta_\parallel$", ha="right", va="center", fontsize=7.9, color=INK)
-    ax.text(0.0, cy + R_ring + 0.09, r"$eE\eta_\parallel$", ha="center", va="bottom", fontsize=7.9, color=INK)
-    ax.text(0.74, cy - 0.20, r"$v_\parallel$", ha="left", va="center", fontsize=8.1, color=INK)
-    ax.text(0.0, cy + 0.02, r"$D_{\alpha\beta\gamma}$", ha="center", va="center", fontsize=8.8, color=INK)
-
-    # Channel colors emerge here at the parity split
-    ax.plot([-1.22, 1.22], [-1.84, -1.84], color="#E2E8F0", lw=0.55)
-    ax.text(-0.64, -2.08, r"$\mathrm{Re}\,D \propto \sin 3\phi$", ha="center", va="center",
-            fontsize=7.8, color=EVEN_COL)
-    ax.text(0.68, -2.08, r"$\mathrm{Im}\,D \propto s_B\cos 3\phi$", ha="center", va="center",
-            fontsize=7.8, color=ODD_COL)
-
-
-def rounded_down_triangle(scale=1.0, dy_top=0.0, dy_bot=0.0):
-    th = np.linspace(0, 2 * np.pi, 361)
-    r = scale * (1.0 + 0.14 * np.sin(3.0 * th))
-    x = r * np.cos(th)
-    y = r * np.sin(th)
-    y_shift = np.where(y >= 0, y + dy_top, y + dy_bot * (-y / (scale * 1.14)))
-    return x, y_shift
-
-
-def draw_noneq_even(ax):
-    """Top of Panel (c): B_z-even orbital polarization (side vs corner, E perp side)."""
-    ax.set_xlim(-1.75, 2.65)
-    ax.set_ylim(-1.54, 1.30)
-    ax.set_aspect("equal")
+def draw_clean_scattering_row(ax, direction: str, j_label: str):
+    ax.set_xlim(0.0, 44.0)
+    ax.set_ylim(0.0, 12.8)
     ax.axis("off")
 
-    x0, y0 = rounded_down_triangle(scale=0.88)
-    ax.plot(x0, y0, color=MUTED, lw=0.75, ls=(0, (2.2, 1.8)), zorder=2)
+    if direction in ("a_down", "b_up"):
+        y_lo, y_hi = 2.8, 10.0
+        ym = 6.4
 
-    xp, yp = rounded_down_triangle(scale=0.88, dy_top=-0.03, dy_bot=-0.25)
-    ax.fill(xp, yp, color=EVEN_COL, alpha=0.14, lw=0, zorder=1.5)
-    ax.plot(xp, yp, color=EVEN_COL, lw=1.18, zorder=3)
+        # Slot 1: Delta eta
+        x_eta = 8.8
+        if direction == "a_down":
+            add_arrow(ax, (x_eta, y_lo + 0.4), (x_eta, y_hi - 0.4), color=ORANGE, lw=1.45, hl=3.7, hw=2.3, z=7)
+        else:
+            add_arrow(ax, (x_eta, y_hi - 0.4), (x_eta, y_lo + 0.4), color=ORANGE, lw=1.45, hl=3.7, hw=2.3, z=7)
+        ax.text(x_eta - 1.5, ym, r"$\Delta\eta$", ha="right", va="center", fontsize=8.2, color=ORANGE)
 
-    ax.text(0.0, 0.85, r"Side", ha="center", va="bottom", fontsize=7.5, color=MUTED)
-    ax.text(0.0, -1.30, r"Corner", ha="center", va="top", fontsize=7.5, color=MUTED)
+        add_arrow(ax, (11.8, ym), (14.6, ym), color=GRAY_LINE, lw=0.90, hl=2.5, hw=1.6, z=5)
 
-    # Pure BLACK vertical +-E arrow
-    double_arrow(ax, (-1.36, -0.36), (-1.36, 0.40), INK, lw=1.05, ms=5.2, z=5)
-    ax.text(-1.36, 0.50, r"$\pm\mathbf{E}$", ha="center", va="bottom", fontsize=8.0, color=INK)
+        # Slot 2: Delta R (open -> filled circle)
+        x_R = 22.0
+        y_old = y_hi if direction == "a_down" else y_lo
+        y_new = y_lo if direction == "a_down" else y_hi
+        ax.plot(x_R, y_old, "o", ms=4.0, mfc="white", mec=CHARCOAL, mew=0.95, zorder=8)
+        ax.plot(x_R, y_new, "o", ms=4.0, mfc=TEAL, mec=TEAL, mew=0.5, zorder=8)
+        pad = 1.25 if y_new < y_old else -1.25
+        add_arrow(ax, (x_R, y_old - pad), (x_R, y_new + pad), color=TEAL, lw=1.45, hl=3.7, hw=2.3, z=7)
+        ax.text(x_R - 1.5, ym, r"$\Delta R$", ha="right", va="center", fontsize=8.2, color=TEAL)
 
-    # Unidirectional orbital-polarization shift arrow (indigo)
-    ax.plot(0, 0.05, "o", ms=2.2, color=MUTED, zorder=5)
-    arrow(ax, (0, 0.02), (0, -0.43), EVEN_COL, lw=1.55, ms=6.0, z=6)
-    ax.plot(0, -0.54, "o", ms=3.0, color=EVEN_COL, zorder=6.5)
+        add_arrow(ax, (25.5, ym), (28.3, ym), color=GRAY_LINE, lw=0.90, hl=2.5, hw=1.6, z=5)
 
-    ax.text(1.04, 0.60, r"$B_z$-even", ha="left", va="center", fontsize=8.2, color=EVEN_COL)
-    ax.text(1.04, 0.20, r"Orbital", ha="left", va="center", fontsize=7.8, color=EVEN_COL)
-    ax.text(1.04, -0.18, r"polarization", ha="left", va="center", fontsize=7.8, color=EVEN_COL)
-    ax.text(1.04, -0.60, r"($\mathbf{E}\,\perp\,\mathrm{side}$)", ha="left", va="center", fontsize=7.3, color=MUTED)
+        # Slot 3: charge current j
+        x_j = 32.8
+        if direction == "a_down":
+            add_arrow(ax, (x_j, y_lo + 0.2), (x_j, y_hi - 0.2), color=CHARCOAL, lw=1.70, hl=4.3, hw=2.7, z=8)
+        else:
+            add_arrow(ax, (x_j, y_hi - 0.2), (x_j, y_lo + 0.2), color=CHARCOAL, lw=1.70, hl=4.3, hw=2.7, z=8)
+        ax.text(x_j + 1.8, ym, j_label, ha="left", va="center", fontsize=8.6, color=CHARCOAL)
+
+    else:
+        # Paired +B_z (top, solid) and -B_z (bottom, dashed/muted) rows
+        y_p, y_n = 6.9, 2.4
+        y_lbl = 8.4
+
+        # Shared column labels above the +B_z row
+        ax.text(10.8, y_lbl, r"$\Delta\eta$", ha="center", va="bottom", fontsize=8.0, color=ORANGE)
+        ax.text(23.5, y_lbl, r"$\Delta R$", ha="center", va="bottom", fontsize=8.0, color=TEAL)
+        ax.text(37.7, y_lbl, j_label, ha="center", va="bottom", fontsize=8.4, color=CHARCOAL)
+
+        # ---- Top row: +B_z (Delta eta ->, Delta R <-, j ->) ----
+        ax.text(0.0, y_p, r"$+B_z$", ha="left", va="center", fontsize=7.0, fontweight="bold", color=CHARCOAL)
+        add_arrow(ax, (7.3, y_p), (14.3, y_p), color=ORANGE, lw=1.35, hl=3.4, hw=2.1, z=7)
+        add_arrow(ax, (15.7, y_p), (18.0, y_p), color=GRAY_LINE, lw=0.85, hl=2.3, hw=1.5, z=5)
+        x_new_p, x_old_p = 19.8, 27.2
+        ax.plot(x_old_p, y_p, "o", ms=3.5, mfc="white", mec=CHARCOAL, mew=0.9, zorder=8)
+        ax.plot(x_new_p, y_p, "o", ms=3.5, mfc=TEAL, mec=TEAL, mew=0.5, zorder=8)
+        add_arrow(ax, (x_old_p - 1.2, y_p), (x_new_p + 1.2, y_p), color=TEAL, lw=1.35, hl=3.4, hw=2.1, z=7)
+        add_arrow(ax, (29.0, y_p), (31.3, y_p), color=GRAY_LINE, lw=0.85, hl=2.3, hw=1.5, z=5)
+        add_arrow(ax, (33.4, y_p), (42.0, y_p), color=CHARCOAL, lw=1.60, hl=4.0, hw=2.5, z=8)
+
+        # ---- Bottom row: -B_z (Delta eta <-, Delta R ->, j <-) ----
+        ax.text(0.0, y_n, r"$-B_z$", ha="left", va="center", fontsize=7.0, color=SLATE)
+        dash_st = (0, (2.4, 1.4))
+        add_arrow(ax, (14.3, y_n), (7.3, y_n), color=ORANGE, lw=1.10, hl=3.1, hw=1.9, ls=dash_st, z=7)
+        add_arrow(ax, (15.7, y_n), (18.0, y_n), color=GRAY_LINE, lw=0.80, hl=2.2, hw=1.4, z=5)
+        x_old_n, x_new_n = 19.8, 27.2
+        ax.plot(x_old_n, y_n, "o", ms=3.5, mfc="white", mec=SLATE, mew=0.85, zorder=8)
+        ax.plot(x_new_n, y_n, "o", ms=3.5, mfc=TEAL, mec=TEAL, mew=0.5, alpha=0.78, zorder=8)
+        add_arrow(ax, (x_old_n + 1.2, y_n), (x_new_n - 1.2, y_n), color=TEAL, lw=1.10, hl=3.1, hw=1.9, ls=dash_st, z=7)
+        add_arrow(ax, (29.0, y_n), (31.3, y_n), color=GRAY_LINE, lw=0.80, hl=2.2, hw=1.4, z=5)
+        add_arrow(ax, (42.0, y_n), (33.4, y_n), color=GRAY_DASH, lw=1.35, hl=3.7, hw=2.3, ls=dash_st, z=8)
 
 
-def draw_noneq_odd(ax):
-    """Bottom of Panel (c): Shared-endpoint forward (1 flat side, L, +E)
-    vs return (2 slanted sides, 2L, -E, damped by loss Gamma) chiral diode loop.
-    """
-    ax.set_xlim(-1.75, 2.65)
-    ax.set_ylim(-1.50, 1.36)
-    ax.set_aspect("equal")
+def draw_waveform(ax, mode: str, y_label: str):
+    u = np.linspace(0.55, 2.75, 280)
+    for m in (1, 2):
+        ax.axvline(m, color="#DCE3EC", lw=0.75, zorder=0)
+    ax.axhline(0, color="#E2E8F0", lw=0.55, zorder=0)
+
+    if mode == "linear":
+        yp = np.cos(2 * np.pi * u)
+        yn = yp
+        parity_txt = r"$B$-even"
+    elif mode == "even":
+        yp = np.sin(2 * np.pi * u)
+        yn = yp
+        parity_txt = r"$B$-even"
+    else:
+        yp = -np.sin(2 * np.pi * u)
+        yn = +np.sin(2 * np.pi * u)
+        parity_txt = r"$B$-odd"
+
+    ax.plot(u, yp, color=CHARCOAL, lw=1.25, zorder=4)
+    ax.plot(u, yn, color=GRAY_DASH, lw=0.90, ls=(0, (2.6, 1.8)), zorder=5)
+
+    if mode == "linear":
+        ax.plot(1.0, 1.0, "D", ms=3.5, mfc="white", mec=CHARCOAL, mew=0.95, zorder=7)
+    else:
+        u_f = 1.75
+        ax.axvline(u_f, color=ORANGE, lw=0.65, ls=":", alpha=0.85, zorder=1)
+        ax.plot(u_f, np.interp(u_f, u, yp), "D", ms=3.5, mfc=ORANGE, mec="white", mew=0.5, zorder=7)
+        if mode == "odd":
+            ax.plot(u_f, np.interp(u_f, u, yn), "D", ms=3.3, mfc="white", mec=ORANGE, mew=0.85, zorder=7)
+        y_br = -1.34
+        ax.plot([1.75, 2.00], [y_br, y_br], color=ORANGE, lw=0.80, zorder=6)
+        ax.plot([1.75, 1.75], [y_br - 0.13, y_br + 0.13], color=ORANGE, lw=0.80, zorder=6)
+        ax.plot([2.00, 2.00], [y_br - 0.13, y_br + 0.13], color=ORANGE, lw=0.80, zorder=6)
+        ax.text(1.66, y_br, r"$\pi/2$", ha="right", va="center", fontsize=7.2, color=ORANGE)
+
+    ax.text(1.0, 1.12, "LL", ha="center", va="bottom", fontsize=7.3, color=SLATE)
+    ax.text(2.0, 1.12, "LL", ha="center", va="bottom", fontsize=7.3, color=SLATE)
+    ax.text(2.75, 1.12, parity_txt, ha="right", va="bottom", fontsize=7.6, color=CHARCOAL)
+    ax.text(0.54, -1.10, y_label, ha="left", va="top", fontsize=7.9, color=CHARCOAL)
+    ax.text(2.75, -1.10, r"$n_F$", ha="right", va="top", fontsize=7.9, color=SLATE)
+
+    ax.set_xlim(0.52, 2.78)
+    ax.set_ylim(-2.06, 1.98)
     ax.axis("off")
 
-    xA, xB, y_split = -0.66, 0.70, 0.46
-    xV, yV = 0.02, -0.78
 
-    # Neutral equilibrium triangle reference
-    ax.fill([xA, xB, xV], [y_split, y_split, yV], color="#F8FAFC", lw=0, zorder=1)
-    ax.plot([xA, xB, xV, xA], [y_split, y_split, yV, y_split],
-            color="#CBD5E1", lw=0.65, ls=(0, (2.0, 1.8)), zorder=1.5)
-
-    # Turning vertex markers
-    ax.plot([xA, xB], [y_split, y_split], "o", ms=2.5, color=INK, zorder=6)
-    ax.plot([xV], [yV], "o", ms=2.1, color=MUTED, zorder=5)
-
-    # Pure BLACK separated field arrows: +E (top) vs -E (bottom)
-    arrow(ax, (-1.70, 0.50), (-1.12, 0.50), INK, lw=1.05, ms=5.0, z=5)
-    ax.text(-1.41, 0.65, r"$+\mathbf{E}$", ha="center", va="bottom", fontsize=7.6, color=INK)
-
-    arrow(ax, (-1.12, -0.38), (-1.70, -0.38), INK, lw=1.05, ms=5.0, z=5)
-    ax.text(-1.41, -0.23, r"$-\mathbf{E}$", ha="center", va="bottom", fontsize=7.6, color=INK)
-
-    # Upper forward channel: straight flat side A -> B (length L, low dissipative loss)
-    arrow(ax, (xA + 0.11, y_split + 0.04), (xB - 0.11, y_split + 0.04), ODD_COL, lw=1.95, ms=6.0, z=5.8)
-    ax.text(0.5 * (xA + xB), y_split + 0.24, r"Short ($L$, low loss)", ha="center", va="bottom", fontsize=7.2, color=INK)
-
-    # Lower return channel: bent 2-side path B -> V -> A (length 2L, damped by Gamma)
-    ret_c = [
-        [xB - 0.04, y_split - 0.09],
-        [0.5 * (xB + xV), 0.5 * (y_split + yV)],
-        [xV, yV],
-        [0.5 * (xV + xA), 0.5 * (yV + y_split)],
-        [xA + 0.04, y_split - 0.09],
-    ]
-    fading_polyline_with_head(ax, ret_c, ODD_COL, lw_start=1.42, lw_end=0.76,
-                              alpha_start=0.92, alpha_end=0.44, z=5.0, head_ms=5.4)
-    ax.text(xV, yV - 0.18, r"Long ($2L$, damped)", ha="center", va="top", fontsize=7.2, color=MUTED)
-
-    # Neutral dissipation cue in wide upper-center interior
-    ax.text(xV, 0.04, r"loss $\Gamma$", ha="center", va="center", fontsize=7.0, color=MUTED)
-
-    # Right summary block + net rectified horizontal current arrow
-    ax.text(1.06, 0.56, r"$B_z$-odd", ha="left", va="center", fontsize=8.2, color=ODD_COL)
-    ax.text(1.06, 0.16, r"Chiral diode", ha="left", va="center", fontsize=7.8, color=ODD_COL)
-    ax.text(1.06, -0.22, r"($\mathbf{E}\,\parallel\,\mathrm{side}$)", ha="left", va="center", fontsize=7.2, color=MUTED)
-    arrow(ax, (1.08, -0.66), (2.02, -0.66), ODD_COL, lw=1.65, ms=6.0, z=6)
-    ax.text(1.55, -0.86, r"net $\mathbf{j}_{\mathrm{odd}}^{(2)}$", ha="center", va="top", fontsize=7.2, color=ODD_COL)
-
-
-def draw_polar_rose(ax, mode, sign_B=1):
-    lim = 1.20
-    ax.set_xlim(-lim, lim)
-    ax.set_ylim(-lim, lim)
-    ax.set_aspect("equal")
+def draw_legend_bar(fig):
+    ax = axes_mm(fig, 2.5, 1.6, 173.0, 6.6)
+    ax.set_xlim(0, 173.0)
+    ax.set_ylim(0, 6.6)
     ax.axis("off")
+    ym = 3.4
 
-    t = np.linspace(0, 2 * np.pi, 721)
-    for r_ref in (0.5, 1.0):
-        ax.plot(r_ref * np.cos(t), r_ref * np.sin(t), color="#E5EBF2", lw=0.45, zorder=1)
-    ax.plot([-1.05, 1.05], [0, 0], color=GRID, lw=0.50, zorder=1)
-    ax.plot([0, 0], [-1.05, 1.05], color=GRID, lw=0.50, zorder=1)
+    ax.fill([0.5, 4.1, 4.1, 0.5], [2.2, 2.2, 4.6, 4.6], color=ORANGE, alpha=0.86, lw=0)
+    ax.text(5.0, ym, r"$+\delta N$ excess", ha="left", va="center", fontsize=7.5, color=CHARCOAL)
+    ax.fill([23.8, 27.4, 27.4, 23.8], [2.2, 2.2, 4.6, 4.6], color=BLUE, alpha=0.82, lw=0)
+    ax.text(28.3, ym, r"$-\delta N$ depletion", ha="left", va="center", fontsize=7.5, color=CHARCOAL)
 
-    val = np.sin(3.0 * t) if mode == "even" else (sign_B * np.cos(3.0 * t))
-    col = EVEN_COL if mode == "even" else ODD_COL
+    ax.plot([49.6, 49.6], [1.6, 5.1], color="#E2E8F0", lw=0.75)
 
-    pos_mask = val >= 0
-    neg_mask = val <= 0
-    xp, yp = np.abs(val) * np.cos(t), np.abs(val) * np.sin(t)
+    ax.text(51.4, ym, r"Scattering ($1/\tau_q$, $r$ fixed):", ha="left", va="center", fontsize=7.4, color=SLATE)
+    ax.plot(90.2, ym, "o", ms=3.4, mfc="white", mec=CHARCOAL, mew=0.9)
+    add_arrow(ax, (92.1, ym), (96.5, ym), color=TEAL, lw=1.15, hl=3.0, hw=1.9)
+    ax.plot(98.1, ym, "o", ms=3.4, mfc=TEAL, mec=TEAL)
+    ax.text(100.1, ym, r"$\Delta R=-\Delta\eta$", ha="left", va="center", fontsize=7.7, color=TEAL)
 
-    ax.fill(np.where(pos_mask, xp, 0.0), np.where(pos_mask, yp, 0.0),
-            color=col, alpha=0.22, lw=0, zorder=2)
-    ax.plot(np.where(pos_mask, xp, np.nan), np.where(pos_mask, yp, np.nan),
-            color=col, lw=1.15, zorder=4)
-    ax.plot(np.where(neg_mask, xp, np.nan), np.where(neg_mask, yp, np.nan),
-            color=col, lw=0.88, ls=(0, (2.0, 1.5)), zorder=3.5)
+    ax.plot([121.0, 121.0], [1.6, 5.1], color="#E2E8F0", lw=0.75)
 
+    ax.text(122.6, ym, "Signal:", ha="left", va="center", fontsize=7.4, color=SLATE)
+    ax.plot([133.2, 138.0], [ym, ym], color=CHARCOAL, lw=1.2)
+    ax.text(139.0, ym, r"$+B_z$", ha="left", va="center", fontsize=7.5, color=CHARCOAL)
+    ax.plot([148.2, 153.0], [ym, ym], color=GRAY_DASH, lw=0.95, ls=(0, (2.6, 1.8)))
+    ax.text(154.0, ym, r"$-B_z$", ha="left", va="center", fontsize=7.5, color=SLATE)
 
-def draw_swatch(fig, x, y, text, color, dashed=False):
-    ls = (0, (2.2, 1.5)) if dashed else "-"
-    fig.lines.append(matplotlib.lines.Line2D(
-        [x, x + 0.024], [y, y], transform=fig.transFigure, color=color, lw=1.3, ls=ls
-    ))
-    fig.text(x + 0.029, y, text, ha="left", va="center", fontsize=7.8, color=color)
+    ox, oy = 163.5, 1.4
+    add_arrow(ax, (ox, oy), (ox + 5.5, oy), color=CHARCOAL, lw=0.75, hl=2.3, hw=1.5)
+    add_arrow(ax, (ox, oy), (ox, oy + 3.6), color=CHARCOAL, lw=0.75, hl=2.3, hw=1.5)
+    ax.text(ox + 6.2, oy, r"$x$", ha="left", va="center", fontsize=7.4, color=CHARCOAL)
+    ax.text(ox + 0.9, oy + 3.8, r"$y$", ha="left", va="center", fontsize=7.4, color=CHARCOAL)
 
-
-def check_overlaps(fig):
-    fig.canvas.draw()
-    r = fig.canvas.get_renderer()
-    texts = [t for t in fig.findobj(matplotlib.text.Text) if t.get_visible() and t.get_text().strip()]
-    boxes = [(t.get_text(), t.get_window_extent(r)) for t in texts]
-    bad = [(a, b) for i, (a, ba) in enumerate(boxes) for (b, bb) in boxes[i + 1:] if ba.overlaps(bb)]
-    W, H = fig.bbox.width, fig.bbox.height
-    out = [s for s, b in boxes if b.x0 < 0 or b.y0 < 0 or b.x1 > W or b.y1 > H]
-    print("text overlaps:", bad if bad else "none", "| outside canvas:", out if out else "none")
-    return len(bad) == 0 and len(out) == 0
+    ax.plot([0, 173], [0.2, 0.2], color="#CBD5E1", lw=0.65)
 
 
-def build_figure(d):
-    W_MM, H_MM = 178.0, 82.0
+def build_figure():
     fig = plt.figure(figsize=(W_MM / 25.4, H_MM / 25.4), dpi=600)
+    fig.patch.set_facecolor("white")
 
-    for x_sep in (0.228, 0.472, 0.742):
-        fig.lines.append(matplotlib.lines.Line2D(
-            [x_sep, x_sep], [0.055, 0.915], transform=fig.transFigure,
-            color="#E2E8F0", lw=0.60
-        ))
+    ax_bg = axes_mm(fig, 0.0, 0.0, W_MM, H_MM)
+    ax_bg.set_xlim(0.0, W_MM)
+    ax_bg.set_ylim(H_MM, 0.0)
+    ax_bg.axis("off")
 
-    y_hdr = 0.968
-    fig.text(0.008, y_hdr, "(a)", ha="left", va="top", fontsize=9.4, fontweight="bold", color=INK)
-    fig.text(0.118, y_hdr, "Equilibrium orbit", ha="center", va="top", fontsize=8.8, color=INK)
+    ry0, ry1, ry2, ry3 = ROW_DIVIDERS_MM
+    y_bot = 90.6
 
-    fig.text(0.238, y_hdr, "(b)", ha="left", va="top", fontsize=9.4, fontweight="bold", color=INK)
-    fig.text(0.355, y_hdr, "3-step dipole loop", ha="center", va="top", fontsize=8.8, color=INK)
+    # Left stage rail width = 19.2 mm (fits '3. Scattering' cleanly with generous margin)
+    x_rail_end = 19.2
+    ax_bg.add_patch(Rectangle((x_rail_end, ry1), 175.5 - x_rail_end, ry2 - ry1, facecolor=BAND_TINT, edgecolor="none", zorder=0))
+    ax_bg.add_patch(Rectangle((x_rail_end, ry3), 175.5 - x_rail_end, y_bot - ry3, facecolor=BAND_TINT, edgecolor="none", zorder=0))
 
-    fig.text(0.482, y_hdr, "(c)", ha="left", va="top", fontsize=9.4, fontweight="bold", color=INK)
-    fig.text(0.612, y_hdr, "Driven wavepacket", ha="center", va="top", fontsize=8.8, color=INK)
+    col_step = (175.5 - x_rail_end) / 3.0  # 52.1 mm per column
+    v1 = x_rail_end + col_step
+    v2 = x_rail_end + 2.0 * col_step
 
-    fig.text(0.752, y_hdr, "(d)", ha="left", va="top", fontsize=9.4, fontweight="bold", color=INK)
-    fig.text(0.876, y_hdr, "Angular parity", ha="center", va="top", fontsize=8.8, color=INK)
+    for ry in ROW_DIVIDERS_MM:
+        ax_bg.plot([2.5, 175.5], [ry, ry], color="#E5EAF0", lw=0.60, zorder=1)
+    for vx in (x_rail_end, v1, v2):
+        ax_bg.plot([vx, vx], [9.4, y_bot], color="#E2E8F0", lw=0.65, zorder=1)
 
-    density_norm = Normalize(vmin=0.0, vmax=float(np.max(d["density"])) * 1.15)
-    s_mm = 31.2
-    pw_a = s_mm / W_MM
-    ph_a = s_mm / H_MM
-    xa = 0.026
-    ax_a_top = fig.add_axes([xa, 0.515, pw_a, ph_a])
-    ax_a_bot = fig.add_axes([xa, 0.112, pw_a, ph_a])
-    draw_equilibrium_rspace(ax_a_top, d, 0, density_norm, r"$+B_z$")
-    draw_equilibrium_rspace(ax_a_bot, d, 1, density_norm, r"$-B_z$")
+    draw_legend_bar(fig)
 
-    draw_swatch(fig, 0.020, 0.048, r"$|\Psi_n|^2$", EVEN_COL, dashed=False)
-    draw_swatch(fig, 0.114, 0.048, r"$\mathbf{j}_n^{\mathrm{chiral}}$", ODD_COL, dashed=False)
+    stages = [
+        ((ry0 + ry1) / 2.0, "1. Filling"),
+        ((ry1 + ry2) / 2.0, "2. Orbit"),
+        ((ry2 + ry3) / 2.0, "3. Scattering"),
+        ((ry3 + y_bot) / 2.0, "4. Signal"),
+    ]
+    for y_mid, lbl in stages:
+        text_mm(fig, 2.4, y_mid, lbl, fontsize=7.5, fontweight="bold", color=SLATE, ha="left", va="center")
+    for idx in range(len(stages) - 1):
+        add_arrow(ax_bg, (9.6, stages[idx][0] + 3.6), (9.6, stages[idx + 1][0] - 3.6),
+                  color="#CBD5E1", lw=0.85, hl=2.6, hw=1.7, z=2)
 
-    ax_b = fig.add_axes([0.236, 0.035, 0.228, 0.870])
-    draw_landau_ring(ax_b)
+    pad_x = 2.0
+    col_w = col_step - 2.0 * pad_x  # 48.1 mm usable width per column
+    xs = [x_rail_end + pad_x, v1 + pad_x, v2 + pad_x]
 
-    ax_c_top = fig.add_axes([0.478, 0.495, 0.258, 0.410])
-    ax_c_bot = fig.add_axes([0.478, 0.042, 0.258, 0.426])
-    draw_noneq_even(ax_c_top)
-    draw_noneq_odd(ax_c_bot)
-    fig.lines.append(matplotlib.lines.Line2D(
-        [0.492, 0.726], [0.480, 0.480], transform=fig.transFigure,
-        color="#E2E8F0", lw=0.55
-    ))
+    headers = [
+        (xs[0], r"(a) Linear SdH", r"$+E_y$", "up"),
+        (xs[1], r"(b) Static octupole", r"$\pm E_y$", "ud"),
+        (xs[2], r"(c) Chiral circulation", r"$\pm E_x$", "lr"),
+    ]
+    y_hdr_c = 11.8
+    for x0, title, drive, emode in headers:
+        text_mm(fig, x0, y_hdr_c, title, fontsize=8.8, fontweight="bold", color=CHARCOAL, ha="left", va="center")
+        xr = x0 + col_w
+        text_mm(fig, xr, y_hdr_c, drive, fontsize=8.0, color=CHARCOAL, ha="right", va="center")
+        if emode == "up":
+            ax_bg.add_patch(FancyArrowPatch(
+                (xr - 7.4, y_hdr_c + 1.85), (xr - 7.4, y_hdr_c - 1.85),
+                arrowstyle="-|>,head_length=2.7,head_width=1.65",
+                color=CHARCOAL, lw=0.95, shrinkA=0, shrinkB=0, zorder=5,
+            ))
+        elif emode == "ud":
+            ax_bg.add_patch(FancyArrowPatch(
+                (xr - 7.5, y_hdr_c + 1.95), (xr - 7.5, y_hdr_c - 1.95),
+                arrowstyle="<|-|>,head_length=2.3,head_width=1.45",
+                color=CHARCOAL, lw=0.90, shrinkA=0, shrinkB=0, zorder=5,
+            ))
+        else:
+            ax_bg.add_patch(FancyArrowPatch(
+                (xr - 11.6, y_hdr_c), (xr - 7.0, y_hdr_c),
+                arrowstyle="<|-|>,head_length=2.3,head_width=1.45",
+                color=CHARCOAL, lw=0.90, shrinkA=0, shrinkB=0, zorder=5,
+            ))
 
-    fig.text(0.824, 0.892, r"$\chi_e\sin 3\phi$", ha="center", va="top", fontsize=8.4, color=EVEN_COL)
-    fig.text(0.938, 0.892, r"$\chi_o\cos 3\phi$", ha="center", va="top", fontsize=8.4, color=ODD_COL)
+    # ==================== ROW 1: SPECTRAL FILLING ====================
+    ax_s1 = axes_mm(fig, xs[0] + 7.5, 16.5, 33.0, 10.3)
+    draw_spectral_icon(ax_s1, "peak", show_A_label=True)
+    text_mm(fig, xs[0] + col_w / 2, 28.6, r"$\delta N^{(1)} \propto A(\mu)\,E_y\eta_y$",
+            fontsize=8.0, color=CHARCOAL, ha="center", va="center")
 
-    r_mm = 23.2
-    pw_d = r_mm / W_MM
-    ph_d = r_mm / H_MM
-    x_even = 0.824 - 0.5 * pw_d
-    x_odd = 0.938 - 0.5 * pw_d
-    y_bpos = 0.525
-    y_bneg = 0.145
+    ax_s2 = axes_mm(fig, xs[1] + 7.5, 16.5, 33.0, 10.3)
+    draw_spectral_icon(ax_s2, "flank", show_A_label=False)
+    text_mm(fig, xs[1] + col_w / 2, 28.6, r"$\delta N^{(2)} \propto A'(\mu)\,E_y^2\eta_y^2$",
+            fontsize=8.0, color=CHARCOAL, ha="center", va="center")
 
-    fig.text(0.752, y_bpos + 0.5 * ph_d, r"$+B_z$", ha="left", va="center", fontsize=8.0, color=INK)
-    fig.text(0.752, y_bneg + 0.5 * ph_d, r"$-B_z$", ha="left", va="center", fontsize=8.0, color=INK)
+    ax_s3 = axes_mm(fig, xs[2] + 7.5, 16.5, 33.0, 10.3)
+    draw_spectral_icon(ax_s3, "flank", show_A_label=False)
+    text_mm(fig, xs[2] + col_w / 2, 28.6, r"$\delta N^{(2)} \propto A'(\mu)\,E_x^2\eta_x^2$",
+            fontsize=8.0, color=CHARCOAL, ha="center", va="center")
 
-    draw_polar_rose(fig.add_axes([x_even, y_bpos, pw_d, ph_d]), "even", sign_B=+1)
-    draw_polar_rose(fig.add_axes([x_odd,  y_bpos, pw_d, ph_d]), "odd",  sign_B=+1)
-    draw_polar_rose(fig.add_axes([x_even, y_bneg, pw_d, ph_d]), "even", sign_B=-1)
-    draw_polar_rose(fig.add_axes([x_odd,  y_bneg, pw_d, ph_d]), "odd",  sign_B=-1)
+    # ==================== ROW 2: ORBIT OCCUPATION ====================
+    # (a) Circular orbit
+    ax_o1 = axes_mm(fig, xs[0] + 8.0, 32.8, 32.0, 25.4)
+    draw_vivid_occupation(ax_o1, "linear_y", is_triangle=False, scale=0.95)
+    draw_origin_reticle(ax_o1, 0.0, 0.0)
+    add_arrow(ax_o1, (0.0, 0.06), (0.0, 0.56), color=ORANGE, lw=1.45, hl=4.0, hw=2.5, z=8)
+    t1 = ax_o1.text(0.0, 1.22, r"$+$", ha="center", va="bottom", fontsize=8.4, fontweight="bold", color=ORANGE_DARK)
+    t2 = ax_o1.text(0.84, -0.84, r"$-$", ha="left", va="top", fontsize=8.8, fontweight="bold", color=BLUE_DARK)
+    t1.set_path_effects(WHITE_HALO); t2.set_path_effects(WHITE_HALO)
+    ax_o1.text(0.0, -1.32, r"$\langle\eta_y\rangle_{\mathrm{inj}} > 0$", ha="center", va="top",
+               fontsize=7.9, color=ORANGE)
+    ax_o1.set_xlim(-1.75, 1.75)
+    ax_o1.set_ylim(-1.78, 1.60)
+    ax_o1.set_aspect("equal")
+    ax_o1.axis("off")
 
-    draw_swatch(fig, 0.805, 0.048, r"$+$", INK, dashed=False)
-    draw_swatch(fig, 0.890, 0.048, r"$-$", MUTED, dashed=True)
+    # (b) Circular baseline vs. downward triangle (symmetric cancellation vs. static octupole)
+    ax_o2 = axes_mm(fig, xs[1] - 0.8, 32.6, 49.6, 25.8)
+    sc_b = 0.72
+    x_cir, x_tri, y_b = -1.36, +1.22, -0.16
+
+    # Left: circular orbit (symmetric +/+ -> zero net shift)
+    draw_vivid_occupation(ax_o2, "y2", is_triangle=False, scale=sc_b, cx=x_cir, cy=y_b)
+    draw_origin_reticle(ax_o2, x_cir, y_b, r=0.06)
+    ax_o2.text(x_cir, 1.24, "circle", ha="center", va="center", fontsize=7.1, color=SLATE)
+    tc1 = ax_o2.text(x_cir, y_b + 0.38, r"$+$", ha="center", va="center", fontsize=7.3, fontweight="bold", color=ORANGE_DARK, zorder=9)
+    tc2 = ax_o2.text(x_cir, y_b - 0.38, r"$+$", ha="center", va="center", fontsize=7.3, fontweight="bold", color=ORANGE_DARK, zorder=9)
+    tc1.set_path_effects(WHITE_HALO); tc2.set_path_effects(WHITE_HALO)
+    ax_o2.text(x_cir, -1.24, r"$\langle\eta_y\rangle_{\mathrm{inj}}=0$", ha="center", va="top",
+               fontsize=7.3, color=SLATE)
+
+    ax_o2.text(-0.09, y_b, "vs.", ha="center", va="center", fontsize=7.1, fontstyle="italic", color=SLATE)
+
+    # Right: triangular orbit (+ flat vs. ++ corner -> downward dipole)
+    draw_vivid_occupation(ax_o2, "y2", is_triangle=True, scale=sc_b, cx=x_tri, cy=y_b)
+    draw_origin_reticle(ax_o2, x_tri, y_b, r=0.06)
+    ax_o2.text(x_tri, 1.44, "triangle", ha="center", va="center", fontsize=7.1, fontweight="bold", color=CHARCOAL)
+    ax_o2.text(x_tri, 1.08, r"$\langle\eta_y^3\rangle < 0$", ha="center", va="center", fontsize=6.8, color=CHARCOAL)
+    add_arrow(ax_o2, (x_tri, y_b - 0.04), (x_tri, y_b - 0.44), color=ORANGE, lw=1.40, hl=3.8, hw=2.4, z=8)
+    tt1 = ax_o2.text(x_tri, y_b + 0.34, r"$+$", ha="center", va="center", fontsize=7.2, fontweight="bold", color=ORANGE_DARK, zorder=9)
+    tt2 = ax_o2.text(x_tri + 0.56, y_b - 0.72, r"$++$", ha="left", va="center", fontsize=7.1, fontweight="bold", color=ORANGE_DARK, zorder=9)
+    tt1.set_path_effects(WHITE_HALO); tt2.set_path_effects(WHITE_HALO)
+    ax_o2.text(x_tri, -1.24, r"$\langle\eta_y\rangle_{\mathrm{inj}}<0$", ha="center", va="top",
+               fontsize=7.4, color=ORANGE)
+
+    ax_o2.set_xlim(-2.48, 2.66)
+    ax_o2.set_ylim(-1.66, 1.72)
+    ax_o2.set_aspect("equal")
+    ax_o2.axis("off")
+
+    # (c) Y-branch: top symmetric local filling -> (tau_q down-left / down-right) -> +B_z (CCW) vs. -B_z (CW)
+    ax_o3 = axes_mm(fig, xs[2] - 0.8, 32.6, 49.6, 25.8)
+
+    # Top-center: symmetric local filling (no prose title; compact reticle + shoulders + <eta_x>_inj = 0)
+    sc_top = 0.53
+    x_top, y_top = 0.0, 0.85
+    draw_vivid_occupation(ax_o3, "x2_inj", is_triangle=True, scale=sc_top, cx=x_top, cy=y_top)
+    draw_origin_reticle(ax_o3, x_top, y_top, r=0.05)
+    t_inj_l = ax_o3.text(x_top - 0.25, y_top + 0.22, r"$+$", ha="center", va="center", fontsize=6.6, fontweight="bold", color=ORANGE_DARK, zorder=9)
+    t_inj_r = ax_o3.text(x_top + 0.25, y_top + 0.22, r"$+$", ha="center", va="center", fontsize=6.6, fontweight="bold", color=ORANGE_DARK, zorder=9)
+    t_inj_l.set_path_effects(WHITE_HALO); t_inj_r.set_path_effects(WHITE_HALO)
+    ax_o3.text(x_top, 0.08, r"$\langle\eta_x\rangle_{\mathrm{inj}}=0$", ha="center", va="top",
+               fontsize=6.9, color=SLATE)
+
+    # Down-left and down-right tau_q branching arrows
+    add_arrow(ax_o3, (-0.68, 0.56), (-1.24, 0.18), color=INDIGO, lw=1.05, hl=2.8, hw=1.8)
+    ax_o3.text(-0.90, 0.48, r"$\tau_q$", ha="right", va="bottom", fontsize=7.0, color=INDIGO, fontweight="bold")
+    add_arrow(ax_o3, (+0.68, 0.56), (+1.24, 0.18), color=GRAY_DASH, lw=1.00, hl=2.7, hw=1.8, ls=(0, (2.2, 1.3)))
+    ax_o3.text(+0.90, 0.48, r"$\tau_q$", ha="left", va="bottom", fontsize=7.0, color=SLATE, fontweight="bold")
+
+    # Bottom-left (+B_z, CCW, pile-up left -> <eta_x>_F < 0) and Bottom-right (-B_z, CW, pile-up right -> <eta_x>_F > 0)
+    sc_bot = 0.68
+    x_l, x_r, y_bot_tri = -1.96, +1.96, -0.35
+
+    # ---- Left: +B_z (CCW, solid indigo) ----
+    draw_vivid_occupation(ax_o3, "x2_flight", is_triangle=True, scale=sc_bot, cx=x_l, cy=y_bot_tri)
+    draw_origin_reticle(ax_o3, x_l, y_bot_tri, r=0.055)
+    ax_o3.text(x_l - 0.08, 0.68, r"$+B_z$", ha="center", va="bottom", fontsize=7.3, fontweight="bold", color=INDIGO)
+
+    t_top_p = np.deg2rad(np.linspace(54, 126, 30))
+    rt_p = 1.24 * sc_bot * tri_r(t_top_p)
+    ax_o3.plot(x_l + rt_p[:-2] * np.cos(t_top_p[:-2]), y_bot_tri + rt_p[:-2] * np.sin(t_top_p[:-2]),
+               color=INDIGO, lw=1.55, solid_capstyle="round", zorder=7)
+    add_arrow(ax_o3, (x_l + rt_p[-4] * np.cos(t_top_p[-4]), y_bot_tri + rt_p[-4] * np.sin(t_top_p[-4])),
+              (x_l + rt_p[-1] * np.cos(t_top_p[-1]), y_bot_tri + rt_p[-1] * np.sin(t_top_p[-1])),
+              color=INDIGO, lw=1.55, hl=3.6, hw=2.3, z=8)
+    for a0, a1 in ((190, 234), (306, 350)):
+        ta = np.deg2rad(np.linspace(a0, a1, 20))
+        ra = 1.24 * sc_bot * tri_r(ta)
+        ax_o3.plot(x_l + ra[:-2] * np.cos(ta[:-2]), y_bot_tri + ra[:-2] * np.sin(ta[:-2]),
+                   color="#7C8BA1", lw=0.70, solid_capstyle="round", zorder=6)
+        add_arrow(ax_o3, (x_l + ra[-4] * np.cos(ta[-4]), y_bot_tri + ra[-4] * np.sin(ta[-4])),
+                  (x_l + ra[-1] * np.cos(ta[-1]), y_bot_tri + ra[-1] * np.sin(ta[-1])),
+                  color="#7C8BA1", lw=0.70, hl=2.2, hw=1.4, z=7)
+
+    tpp_l = ax_o3.text(x_l - 0.25, y_bot_tri + 0.28, r"$++$", ha="center", va="center", fontsize=6.6, fontweight="bold", color=ORANGE_DARK, zorder=9)
+    tpp_l.set_path_effects(WHITE_HALO)
+    add_arrow(ax_o3, (x_l - 0.04, y_bot_tri), (x_l - 0.44, y_bot_tri), color=ORANGE, lw=1.35, hl=3.5, hw=2.2, z=8)
+    ax_o3.text(x_l, -1.24, r"$\langle\eta_x\rangle_{\mathcal{F}}<0$", ha="center", va="top",
+               fontsize=7.1, color=ORANGE)
+
+    # ---- Right: -B_z (CW, dashed slate/gray) ----
+    draw_vivid_occupation(ax_o3, "x2_flight_neg", is_triangle=True, scale=sc_bot, cx=x_r, cy=y_bot_tri)
+    draw_origin_reticle(ax_o3, x_r, y_bot_tri, r=0.055)
+    ax_o3.text(x_r + 0.08, 0.68, r"$-B_z$", ha="center", va="bottom", fontsize=7.3, fontweight="bold", color=SLATE)
+
+    t_top_n = np.deg2rad(np.linspace(126, 54, 30))
+    rt_n = 1.24 * sc_bot * tri_r(t_top_n)
+    ax_o3.plot(x_r + rt_n[:-2] * np.cos(t_top_n[:-2]), y_bot_tri + rt_n[:-2] * np.sin(t_top_n[:-2]),
+               color=SLATE, lw=1.40, ls=(0, (2.6, 1.5)), solid_capstyle="round", zorder=7)
+    add_arrow(ax_o3, (x_r + rt_n[-4] * np.cos(t_top_n[-4]), y_bot_tri + rt_n[-4] * np.sin(t_top_n[-4])),
+              (x_r + rt_n[-1] * np.cos(t_top_n[-1]), y_bot_tri + rt_n[-1] * np.sin(t_top_n[-1])),
+              color=SLATE, lw=1.40, hl=3.5, hw=2.2, z=8)
+    for a0, a1 in ((350, 306), (234, 190)):
+        ta = np.deg2rad(np.linspace(a0, a1, 20))
+        ra = 1.24 * sc_bot * tri_r(ta)
+        ax_o3.plot(x_r + ra[:-2] * np.cos(ta[:-2]), y_bot_tri + ra[:-2] * np.sin(ta[:-2]),
+                   color="#94A3B8", lw=0.70, ls=(0, (2.2, 1.4)), solid_capstyle="round", zorder=6)
+        add_arrow(ax_o3, (x_r + ra[-4] * np.cos(ta[-4]), y_bot_tri + ra[-4] * np.sin(ta[-4])),
+                  (x_r + ra[-1] * np.cos(ta[-1]), y_bot_tri + ra[-1] * np.sin(ta[-1])),
+                  color="#94A3B8", lw=0.70, hl=2.2, hw=1.4, z=7)
+
+    tpp_r = ax_o3.text(x_r + 0.25, y_bot_tri + 0.28, r"$++$", ha="center", va="center", fontsize=6.6, fontweight="bold", color=ORANGE_DARK, zorder=9)
+    tpp_r.set_path_effects(WHITE_HALO)
+    add_arrow(ax_o3, (x_r + 0.04, y_bot_tri), (x_r + 0.44, y_bot_tri), color=ORANGE, lw=1.35, hl=3.5, hw=2.2, z=8)
+    ax_o3.text(x_r, -1.24, r"$\langle\eta_x\rangle_{\mathcal{F}}>0$", ha="center", va="top",
+               fontsize=7.1, color=ORANGE)
+
+    ax_o3.set_xlim(-3.15, 3.15)
+    ax_o3.set_ylim(-1.66, 1.66)
+    ax_o3.set_aspect("equal")
+    ax_o3.axis("off")
+
+    # ==================== ROW 3: SCATTERING & CURRENT ====================
+    ax_r1 = axes_mm(fig, xs[0] + 2.0, 60.4, 44.0, 12.6)
+    draw_clean_scattering_row(ax_r1, "a_down", r"$j_y^{(1)}$")
+
+    ax_r2 = axes_mm(fig, xs[1] + 2.0, 60.4, 44.0, 12.6)
+    draw_clean_scattering_row(ax_r2, "b_up", r"$j_y^{(2)}$")
+
+    ax_r3 = axes_mm(fig, xs[2] + 2.0, 60.4, 44.0, 12.6)
+    draw_clean_scattering_row(ax_r3, "c_left", r"$j_x^{(2)}$")
+
+    # ==================== ROW 4: OSCILLATION SIGNAL ====================
+    ax_w1 = axes_mm(fig, xs[0] + 1.5, 75.5, 45.0, 14.3)
+    draw_waveform(ax_w1, "linear", r"$\Delta\sigma_{yy}^{(1)}$")
+
+    ax_w2 = axes_mm(fig, xs[1] + 1.5, 75.5, 45.0, 14.3)
+    draw_waveform(ax_w2, "even", r"$\Delta\sigma_{yyy}^{(2)}$")
+
+    ax_w3 = axes_mm(fig, xs[2] + 1.5, 75.5, 45.0, 14.3)
+    draw_waveform(ax_w3, "odd", r"$\Delta\sigma_{xxx}^{(2)}$")
+
     return fig
 
 
-def render(d):
-    fig = build_figure(d)
-    ok = check_overlaps(fig)
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(OUT.with_suffix(".pdf"), dpi=600)
-    svg_path = OUT.with_suffix(".svg")
-    fig.savefig(svg_path, dpi=600)
-    sanitize_svg_file(svg_path)
-    if ARTIFACT_PNG.parent.exists():
-        fig.savefig(ARTIFACT_PNG, dpi=300)
-    plt.close(fig)
-    return ok
+def audit_pdf(fig, pdf_path: Path):
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    factor = 72.0 / fig.dpi
+    H_pt = fig.get_figheight() * 72.0
+    labels = []
+    for t in fig.findobj(Text):
+        if not t.get_visible() or not t.get_text().strip():
+            continue
+        if t.axes is not None and not t.axes.get_visible():
+            continue
+        b = t.get_window_extent(renderer)
+        if b.width < 0.1 or b.height < 0.1:
+            continue
+        labels.append({
+            "text": t.get_text(),
+            "rect": [b.x0 * factor, H_pt - b.y1 * factor, b.x1 * factor, H_pt - b.y0 * factor],
+        })
+    doc = fitz.open(pdf_path)
+    page = doc[0]
+    safe_rect = fitz.Rect(page.rect.x0 + 1.5, page.rect.y0 + 1.5, page.rect.x1 - 1.5, page.rect.y1 - 1.5)
+    div_pts = [y * 72.0 / 25.4 for y in ROW_DIVIDERS_MM]
+    outside, overlaps, div_hits = [], [], []
+    # 1. Check actual rendered PDF glyph spans against page margins and row dividers
+    for b in page.get_text("dict")["blocks"]:
+        for l in b.get("lines", []):
+            for s in l.get("spans", []):
+                txt = s["text"].strip()
+                if not txt:
+                    continue
+                r = fitz.Rect(s["bbox"])
+                if not safe_rect.contains(r):
+                    outside.append((txt, [round(v, 1) for v in r]))
+                for dy in div_pts:
+                    if r.y0 - 0.8 <= dy <= r.y1 + 0.8:
+                        div_hits.append((txt, round(dy, 1), [round(r.y0, 1), round(r.y1, 1)]))
+    # 2. Check distinct text objects for overlap
+    for i, a in enumerate(labels):
+        ra = fitz.Rect(a["rect"])
+        aa = fitz.Rect(ra.x0 + 0.35, ra.y0 + 0.35, ra.x1 - 0.35, ra.y1 - 0.35)
+        for b in labels[i + 1:]:
+            rb = fitz.Rect(b["rect"])
+            bb = fitz.Rect(rb.x0 + 0.35, rb.y0 + 0.35, rb.x1 - 0.35, rb.y1 - 0.35)
+            inter = aa & bb
+            if not inter.is_empty and inter.get_area() > 0.4:
+                overlaps.append((a["text"], b["text"], round(inter.get_area(), 2)))
+    w_mm = page.rect.width * 25.4 / 72.0
+    h_mm = page.rect.height * 25.4 / 72.0
+    doc.close()
+    return {"size_mm": (round(w_mm, 2), round(h_mm, 2)), "n_labels": len(labels),
+            "outside": outside, "overlaps": overlaps, "div_hits": div_hits,
+            "passed": not (outside or overlaps or div_hits)}
 
 
 def main():
-    with np.load(CACHE, allow_pickle=False) as archive:
-        data = dict(archive)
-    ok = render(data)
-    print(f"Saved {OUT.with_suffix('.pdf')}, {OUT.with_suffix('.svg')}, and {ARTIFACT_PNG} | clean={ok}")
+    fig = build_figure()
+    OUT_ARC_PDF.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(OUT_ARC_PDF, dpi=600, facecolor="white")
+    fig.savefig(OUT_ARC_SVG, dpi=600, facecolor="white")
+    rep = audit_pdf(fig, OUT_ARC_PDF)
+    plt.close(fig)
+    print(f"Production Fig. 1: {rep['size_mm'][0]}x{rep['size_mm'][1]} mm | labels={rep['n_labels']} | passed={rep['passed']}")
+    if rep["outside"]:
+        print("  OUTSIDE:", rep["outside"])
+    if rep["div_hits"]:
+        print("  DIVIDER_HITS:", rep["div_hits"])
+    if rep["overlaps"]:
+        print("  OVERLAPS:", rep["overlaps"])
+    if not rep["passed"]:
+        raise SystemExit("Layout check failed!")
 
 
 if __name__ == "__main__":

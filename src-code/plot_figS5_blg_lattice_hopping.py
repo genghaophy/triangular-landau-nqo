@@ -428,7 +428,7 @@ def draw_panel_b(ax, atom_log):
             fontsize=7.5, fontweight="bold", color=SKEW_COL, ha="left", va="center")
 
     ax.text(0.5 * (q_i[0] + q_j[0]) - 0.10, 0.5 * (q_i[1] + q_j[1]) - 0.13,
-            r"$\mathcal{U}_{ij}$", fontsize=7.8, color=FLUX_COL, ha="right", va="top")
+            r"$\mathcal{U}_{j\leftarrow i}$", fontsize=7.8, color=FLUX_COL, ha="right", va="top")
 
     ax.text(p_Da1[0] + 0.12, p_Da1[1] + 0.03, r"$\mathbf{a}_1$", fontsize=8.0, fontweight="bold", color=INK, ha="left", va="center")
     ax.text(p_Da2[0] - 0.12, p_Da2[1] + 0.03, r"$\mathbf{a}_2$", fontsize=8.0, fontweight="bold", color=INK, ha="right", va="center")
@@ -443,7 +443,7 @@ def draw_panel_b(ax, atom_log):
     # Single clean Peierls loop formula at bottom
     ax.text(
         1.52, 0.22,
-        r"$\prod_{\circlearrowleft}\mathcal{U}_{ij}=\mathrm{e}^{-\mathrm{i}2\pi\Phi/\Phi_0}\;\;(\Phi=B_z A_{\mathrm{cell}})$",
+        r"$\prod_{\circlearrowleft}\mathcal{U}_{j\leftarrow i}=\mathrm{e}^{-\mathrm{i}2\pi\Phi/\Phi_0}\;\;(\Phi=B_z A_{\mathrm{cell}})$",
         fontsize=7.65, color=FLUX_COL, ha="center", va="center",
     )
 

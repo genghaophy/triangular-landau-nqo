@@ -3,7 +3,7 @@
 Code and precomputed numerical archives accompanying the manuscript:
 
 > **Nonlinear Quantum Oscillations from Triangular Landau Orbits**  
-> H. Geng, G. Y. Qi, K. X. Jia, and L. Sheng
+> H. Geng, G. Y. Qi, K. X. Jia, L. Sheng, and D. Y. Xing
 
 ## Requirements
 
@@ -14,19 +14,19 @@ Python $\ge 3.10$ with the following scientific packages:
 
 ## Quick Reproduction
 
-From the repository root, regenerate all 3 main-text figures (`figures/fig1_*.pdf`–`figures/fig3_*.pdf`), all 7 Supplemental Material figures (`figures/figS1_*.pdf`–`figures/figS7_*.pdf`), and the editable vector PowerPoint deck:
+From the repository root, regenerate all 4 main-text / End Matter figures (`figures/fig1_*.pdf`–`figures/fig4_*.pdf`), all 7 Supplemental Material figures (`figures/figS1_*.pdf`–`figures/figS7_*.pdf`), and (when `python-pptx` is installed) the editable vector PowerPoint deck from the bundled `.npz` caches:
 
 ```bash
 python3 src-code/reproduce_all_figures.py
 ```
 
-To regenerate only the 3 PRL main-text figures:
+To regenerate only the 4 PRL main-text / End Matter figures:
 
 ```bash
 python3 src-code/reproduce_all_figures.py --main
 ```
 
-To recompute Supplemental Material caches from scratch instead of reading the precomputed `.npz` archives in `src-code/data/`:
+To recompute Supplemental Material caches (`S1`–`S4`, `S6`, `S7`) from scratch instead of reading the bundled `.npz` archives in `src-code/data/`:
 
 ```bash
 python3 src-code/plot_supplemental_figures.py --recompute
@@ -37,17 +37,18 @@ python3 src-code/plot_supplemental_figures.py --recompute
 ### 1. Pipeline Entry Points
 | Script | Purpose |
 | :--- | :--- |
-| `reproduce_all_figures.py` | Master pipeline regenerating all 10 manuscript/SM figures and the editable PowerPoint deck |
+| `reproduce_all_figures.py` | Master pipeline regenerating all 11 manuscript/End Matter/SM figures from bundled caches |
 | `plot_supplemental_figures.py` | Unified generator and PyMuPDF layout verifier for Supplemental Figs. S1–S4, S6, and S7 |
 | `export_editable_pptx.py` | Exports editable vector PowerPoint slides (`figures/editable_figures_manuscript_nqo.pptx`) |
 | `svg_utils.py` | Portable SVG font and STIX Private Use Area glyph sanitizer |
 
-### 2. Main-Text Figure Scripts (`figures/fig1_*.pdf`–`figures/fig3_*.pdf`)
+### 2. Main-Text & End Matter Figure Scripts (`figures/fig1_*.pdf`–`figures/fig4_*.pdf`)
 | Figure | Script | Primary Solver / Data Archive |
 | :--- | :--- | :--- |
-| **Fig. 1** | `plot_fig1_landau_mechanism.py` | `solver_dirac_symmetric_orbit.py`, `data/fig1_landau_orbit_cache.npz` |
+| **Fig. 1** | `plot_fig1_landau_mechanism.py` | Self-contained double-column guiding-center scattering schematic (`178 x 92 mm`) |
 | **Fig. 2** | `plot_fig2_dirac_exp.py` | `compute_fig2_dirac_crossover.py`, `compute_fig2_alpha_sn_envelopes.py`, `data/fig2_dirac_crossover_cache.npz`, `data/fig2_alpha_sn_decay_cache.npz`, `data/digitized_data/` |
 | **Fig. 3** | `plot_fig3_bilayer_graphene.py` | `compute_fig3_blg_disk_ldos.py`, `compute_fig3_blg_torus_disorder.py`, `data/fig3_blg_disk_ldos_cache.npz`, `data/fig3_blg_torus_disorder_cache.npz` |
+| **Fig. 4** | `plot_fig4_endmatter_rho.py` | Paired-doublet warped Dirac eigensolver ($N_{\mathrm{osc}}=22$, $n=4$) |
 
 ### 3. Supplemental Material Figure Scripts (`figures/figS1_*.pdf`–`figures/figS7_*.pdf`)
 | SM Figure | Script | Primary Solver / Data Archive |

@@ -340,13 +340,14 @@ def band_derivatives(kx, ky, B, g, orb, p):
     grad = Qg / (2 * S[..., None])
     hess = Qh / (2 * S[..., None, None]) - outer(Qg, Qg) / (4 * S[..., None, None]**3)
     if orb:
-        Q_safe = np.maximum(Q, np.finfo(float).tiny)
-        M_num = W - 0.5 * z
-        quotient = M_num / Q_safe
-        quotient_g = Wg / Q_safe[..., None] - M_num[..., None] * Qg / Q_safe[..., None]**2
-        quotient_h = (Wh / Q_safe[..., None, None]
-                      - (outer(Wg, Qg) + outer(Qg, Wg) + M_num[..., None, None] * Qh) / Q_safe[..., None, None]**2
-                      + 2 * M_num[..., None, None] * outer(Qg, Qg) / Q_safe[..., None, None]**3)
+        Q0 = np.maximum(x*x + y*y + W*W, np.finfo(float).tiny)
+        Q0g = 2 * rr + 2 * W[..., None] * Wg
+        Q0h = 2 * np.eye(2) + 2 * outer(Wg, Wg) + 2 * W[..., None, None] * Wh
+        quotient = W / Q0
+        quotient_g = Wg / Q0[..., None] - W[..., None] * Q0g / Q0[..., None]**2
+        quotient_h = (Wh / Q0[..., None, None]
+                      - (outer(Wg, Q0g) + outer(Q0g, Wg) + W[..., None, None] * Q0h) / Q0[..., None, None]**2
+                      + 2 * W[..., None, None] * outer(Q0g, Q0g) / Q0[..., None, None]**3)
         gamma = SC_E * SC_HBAR * p['vF']**2 * B / mu**2
         energy -= gamma * quotient
         grad -= gamma * quotient_g

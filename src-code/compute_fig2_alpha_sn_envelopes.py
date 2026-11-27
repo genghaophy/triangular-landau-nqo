@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Envelope-decay archive builder and diagnostic renderer adhering to APS (Physical Review Letters)
+Generate the 4 PRL Main-Text Figures strictly adhering to APS (Physical Review Letters)
 figure preparation guidelines:
   - Exact two-column width: 17.78 cm (7.000 inches, conventionally 17.8 cm) at 600 dpi
   - NO internal subplot titles (`set_title` and `suptitle` are never used; all descriptive text,
-    parameter definitions, and equations belong in the manuscript figure captions)
+    parameter definitions, and equations belong in `prl_figure_captions.md`)
   - Lowercase panel labels `(a)`, `(b)`, `(c)` in bold 9.5 pt font
   - Inward ticks on all four axes (`direction="in"`, `top=True`, `right=True`)
   - Axis labels with units in parentheses, e.g., `1/B (T^{-1})`
@@ -240,11 +240,6 @@ def build_complete_archive(base_dir: str, force_recompute: bool = False) -> str:
     verify_script_path = os.path.join(base_dir, "solver_dirac_landau_kubo.py")
     generator_script_path = os.path.abspath(__file__)
     archive_path = os.path.join(base_dir, "data", "fig2_alpha_sn_decay_cache.npz")
-
-    if not os.path.exists(upstream_npz_path):
-        import subprocess
-        print("Upstream data/dirac_landau_kubo_verification.npz not found; running solver_dirac_landau_kubo.py first...", flush=True)
-        subprocess.run([sys.executable, verify_script_path], cwd=base_dir, check=True)
 
     sha_upstream = sha256_file(upstream_npz_path)
     sha_verify = sha256_file(verify_script_path)

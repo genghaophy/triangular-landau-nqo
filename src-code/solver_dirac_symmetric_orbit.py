@@ -129,10 +129,8 @@ def wavefunction(state, s, r, theta):
     return np.abs(psi0)**2 + np.abs(psi1)**2
 
 
-def chiral_streamline(state, s, theta, r_flat=3.22, lam=.025, mass=6.):
-    """Exact closed streamline r_flow(theta_r) of j_n^chiral(r) = -e Re[Psi^dagger (v Psi)]
-    anchored at r(pi/2) = r_flat (in units of ell_B, with e = hbar = v_F = 1).
-    """
+def _chiral_velocity_states(state, s, lam=.025, mass=6.):
+    """Padded symmetric-gauge state and its velocity-operator actions v_x|Psi>, v_y|Psi>."""
     n_orig = len(state) // 2
     n_ext = n_orig + 4
     psi_ext = np.zeros(2 * n_ext, dtype=complex)
@@ -149,8 +147,27 @@ def chiral_streamline(state, s, theta, r_flat=3.22, lam=.025, mass=6.):
 
     vx_op = np.kron(i_osc, sy) + np.kron(px, i_spin) / mass + 3.0 * lam * np.kron(px @ px - py @ py, sz)
     vy_op = -np.kron(i_osc, sx) + np.kron(py, i_spin) / mass - 3.0 * lam * np.kron(px @ py + py @ px, sz)
-    vx_psi = vx_op @ psi_ext
-    vy_psi = vy_op @ psi_ext
+    return psi_ext, vx_op @ psi_ext, vy_op @ psi_ext
+
+
+def chiral_current_field(state, s, r, theta, lam=.025, mass=6.):
+    """Exact real-space velocity current j_n^chiral(r) = -e Re[Psi^dagger (v Psi)]
+    in symmetric gauge (m_g = 0, e = hbar = v_F = 1). Returns (jx, jy).
+    """
+    psi_ext, vx_psi, vy_psi = _chiral_velocity_states(state, s, lam=lam, mass=mass)
+    p0, p1 = eval_spinor_polar(psi_ext, s, r, theta)
+    vx0, vx1 = eval_spinor_polar(vx_psi, s, r, theta)
+    vy0, vy1 = eval_spinor_polar(vy_psi, s, r, theta)
+    jx = -np.real(np.conj(p0) * vx0 + np.conj(p1) * vx1)
+    jy = -np.real(np.conj(p0) * vy0 + np.conj(p1) * vy1)
+    return jx, jy
+
+
+def chiral_streamline(state, s, theta, r_flat=3.22, lam=.025, mass=6.):
+    """Exact closed streamline r_flow(theta_r) of j_n^chiral(r) = -e Re[Psi^dagger (v Psi)]
+    anchored at r(pi/2) = r_flat (in units of ell_B, with e = hbar = v_F = 1).
+    """
+    psi_ext, vx_psi, vy_psi = _chiral_velocity_states(state, s, lam=lam, mass=mass)
 
     def dr_dtheta(rv, tv):
         p0, p1 = eval_spinor_polar(psi_ext, s, rv, tv)

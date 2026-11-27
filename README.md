@@ -3,7 +3,7 @@
 Simulation code, figure-reproduction scripts, and processed numerical datasets accompanying the manuscript:
 
 > **Nonlinear Quantum Oscillations from Triangular Landau Orbits**  
-> H. Geng, G. Y. Qi, K. X. Jia, and L. Sheng
+> H. Geng, G. Y. Qi, K. X. Jia, L. Sheng, and D. Y. Xing
 
 This repository implements the length-gauge quantum Liouville theory, closed-form nonlinear Lifshitz--Kosevich (NLLK) analytics, self-consistent Born approximation (SCBA) disorder checks, semiclassical Boltzmann benchmarks, and real-space Peierls tight-binding simulations for both warped topological Dirac surface states ($\alpha\text{-Sn}(111)$) and spinless gated Bernal bilayer graphene.
 
@@ -21,9 +21,10 @@ triangular-landau-nqo/
     ├── plot_supplemental_figures.py       # Unified SM figure generator + layout verifier
     ├── export_editable_pptx.py            # Optional editable PowerPoint figure exporter
     ├── svg_utils.py                       # Portable SVG font & STIX PUA sanitizer
-    ├── plot_fig1_landau_mechanism.py      # Main Fig. 1
+    ├── plot_fig1_landau_mechanism.py      # Main Fig. 1 (guiding-center scattering mechanism)
     ├── plot_fig2_dirac_exp.py             # Main Fig. 2
     ├── plot_fig3_bilayer_graphene.py      # Main Fig. 3
+    ├── plot_fig4_endmatter_rho.py         # End Matter Fig. 4 (real-space local-filling evolution)
     ├── plot_figS1_S2_boltzmann_bridge.py  # Supplemental Figs. S1 & S2
     ├── plot_figS3_nllk_zeeman_phase.py    # Supplemental Fig. S3
     ├── plot_figS4_hall_rotation_scba.py   # Supplemental Fig. S4
@@ -54,36 +55,37 @@ pip install -r requirements.txt
 
 Run from the repository root (`triangular-landau-nqo/`):
 
-### 1. Reproduce all main-text and supplemental figures from cached archives
+### 1. Reproduce all 11 main-text, End Matter, and supplemental figures from bundled caches
 ```bash
 python3 src-code/reproduce_all_figures.py
 ```
 Generated PDF/SVG figures are written to `figures/` (excluded from git via `.gitignore`).
 
-### 2. Reproduce only the 3 main-text figures (`Fig. 1`–`Fig. 3`)
+### 2. Reproduce only the 4 main-text / End Matter figures (`Fig. 1`–`Fig. 4`)
 ```bash
 python3 src-code/reproduce_all_figures.py --main
 ```
 
-### 3. Recompute numerical archives from scratch
-To regenerate the `.npz` archives from the microscopic solvers rather than reading cached arrays in `src-code/data/`:
-
+### 3. Recomputing caches vs. redrawing from bundled archives
+- All 11 manuscript and Supplemental Material figures (`Fig. 1`–`Fig. 4`, `Fig. S1`–`Fig. S7`) reproduce directly from the bundled `.npz` archives and digitized CSVs in `src-code/data/` via `reproduce_all_figures.py`.
+- Supplemental figure caches (`S1`–`S4`, `S6`, `S7`) can be recomputed directly from the microscopic solvers via:
 ```bash
 python3 src-code/plot_supplemental_figures.py --recompute
 ```
-and run the standalone heavy-compute builders for main-text and SCBA datasets (`solver_dirac_landau_kubo.py` followed by `compute_fig2_alpha_sn_envelopes.py`, `compute_fig2_dirac_crossover.py`, `solver_dirac_scba_disorder.py`, `compute_fig3_blg_disk_ldos.py`, and `compute_fig3_blg_torus_disorder.py`).
+- The heavy-compute tight-binding disk/torus builders (`compute_fig3_blg_disk_ldos.py`, `compute_fig3_blg_torus_disorder.py`) and SCBA solver (`solver_dirac_scba_disorder.py`) are standalone; `compute_fig2_dirac_crossover.py` and `compute_fig2_alpha_sn_envelopes.py` post-process upstream Dirac verification archives whose processed outputs are already bundled in `src-code/data/fig2_*.npz`.
 
 ---
 
 ## Figure-to-Script Map
 
-### Main Text (`Fig. 1`–`Fig. 3`)
+### Main Text & End Matter (`Fig. 1`–`Fig. 4`)
 
 | Figure | Description | Plotting Script (`src-code/`) | Core Solvers & Archives |
 | :--- | :--- | :--- | :--- |
-| **Fig. 1** | Real-space triangular Landau orbit & 3-step electric-dipole loop | `plot_fig1_landau_mechanism.py` | `solver_dirac_symmetric_orbit.py`, `data/fig1_landau_orbit_cache.npz` |
-| **Fig. 2** | Warped Dirac surface crossover, SCBA, & $\alpha\text{-Sn}(111)$ comparison | `plot_fig2_dirac_exp.py` | `compute_fig2_dirac_crossover.py`, `compute_fig2_alpha_sn_envelopes.py`, `solver_boltzmann_periodic.py`, `solver_dirac_landau_kubo.py`, `solver_dirac_scba_disorder.py`, `data/fig2_*.npz`, `data/digitized_data/*.csv` |
+| **Fig. 1** | Guiding-center scattering mechanism (linear SdH, static octupole, $\pm B_z$ chiral circulation) | `plot_fig1_landau_mechanism.py` | Self-contained double-column vector mechanism schematic (178 $\times$ 92 mm) |
+| **Fig. 2** | Warped Dirac surface crossover, projected SCBA, & $\alpha\text{-Sn}(111)$ comparison | `plot_fig2_dirac_exp.py` | `compute_fig2_dirac_crossover.py`, `compute_fig2_alpha_sn_envelopes.py`, `solver_boltzmann_periodic.py`, `solver_dirac_landau_kubo.py`, `solver_dirac_scba_disorder.py`, `data/fig2_*.npz`, `data/digitized_data/*.csv` |
 | **Fig. 3** | Gate-switchable orbital NQOs in Bernal bilayer graphene (disk + disordered torus) | `plot_fig3_bilayer_graphene.py` | `compute_fig3_blg_disk_ldos.py`, `compute_fig3_blg_torus_disorder.py`, `solver_blg_continuum_landau.py`, `solver_blg_peierls_torus.py`, `data/fig3_*.npz` |
+| **Fig. 4** | End Matter real-space local-filling vs.\ steady-state kernel evolution ($\pm B_z$, $\tilde{\Gamma}$ sweep) | `plot_fig4_endmatter_rho.py` | Direct paired-doublet warped Dirac eigensolver ($N_{\mathrm{osc}}=22$, $n=4$) |
 
 ### Supplemental Material (`Fig. S1`–`Fig. S7`)
 

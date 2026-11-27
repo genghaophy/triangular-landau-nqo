@@ -19,7 +19,8 @@ import platform
 for name in ('OPENBLAS_NUM_THREADS','VECLIB_MAXIMUM_THREADS','OMP_NUM_THREADS',
              'MKL_NUM_THREADS','NUMEXPR_NUM_THREADS'):
     os.environ[name]='1'
-os.environ.setdefault('MPLCONFIGDIR','/private/tmp/supplemental-mpl')
+import tempfile
+os.environ.setdefault('MPLCONFIGDIR', str(Path(tempfile.gettempdir()) / 'supplemental-mpl'))
 import numpy as np
 import matplotlib
 matplotlib.use('Agg')
@@ -230,6 +231,7 @@ def source_hashes():
            Path(__file__),*SRC.glob('solver_*.py'),
            SRC/'plot_fig1_landau_mechanism.py',
            SRC/'plot_fig2_dirac_exp.py',SRC/'plot_fig3_bilayer_graphene.py',
+           SRC/'plot_fig4_endmatter_rho.py',
            *SRC.glob('data/fig*.npz')]
     return {str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest()
             for p in files if p.exists()}

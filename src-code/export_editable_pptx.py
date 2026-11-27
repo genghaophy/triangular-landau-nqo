@@ -4,7 +4,7 @@ Export all manuscript figures into a dual-mode editable PowerPoint presentation:
   figures/editable_figures_manuscript_nqo.pptx
 
 Contents of the generated .pptx:
-  - Slide 1: Figure 1 (4-column mechanism schematic)
+  - Slide 1: Figure 1 (4-column Flagship Mechanism, Option C + strict color discipline)
              built as 100% NATIVE, PRE-UNGROUPED PowerPoint DrawingML Vector Shapes
              & Native Editable Rich TextBoxes directly from `plot_fig1_landau_mechanism.py`.
   - Slides 2-4: All 3 main manuscript SVG figures (Fig. 1, Fig. 2, Fig. 3) embedded
@@ -254,7 +254,9 @@ def build_slide1_native_fig1(prs: Presentation, d: dict) -> None:
     r_hdr.font.bold = True
     r_hdr.font.color.rgb = RGBColor(0x52, 0x60, 0x71)
 
-    fig = fig1_mod.build_figure(d)
+    import inspect
+    sig = inspect.signature(fig1_mod.build_figure)
+    fig = fig1_mod.build_figure(d) if len(sig.parameters) > 0 else fig1_mod.build_figure()
     fig.canvas.draw()
     renderer = fig.canvas.get_renderer()
     dpi = fig.dpi
@@ -469,7 +471,7 @@ def build_slide1_native_fig1(prs: Presentation, d: dict) -> None:
                 else:
                     oval.line.fill.background()
 
-        # 4. LineCollections (tapering & fading dissipative return path)
+        # 4. LineCollections (e.g. Option C tapering & fading dissipative return path!)
         for coll in ax.collections:
             if isinstance(coll, LineCollection):
                 segs = coll.get_segments()
@@ -649,13 +651,15 @@ def main() -> None:
     # 1. Slide 1: 100% Native Un-grouped PowerPoint Shapes & Editable Rich TextBoxes for Figure 1
     build_slide1_native_fig1(prs, d)
 
-    # 2. Slides 2-4: Embed vector SVGs for all 3 main-text figures
+    # 2. Slides 2-5: Embed vector SVGs for all 4 main-text / End Matter figures
+    import tempfile
     figs_info = [
         (FIG_DIR / "fig1_landau_mechanism.svg", FIG_DIR / "fig1_landau_mechanism.pdf", "Fig. 1 (Vector SVG)"),
         (FIG_DIR / "fig2_dirac_exp.svg", FIG_DIR / "fig2_dirac_exp.pdf", "Fig. 2 (Vector SVG)"),
         (FIG_DIR / "fig3_bilayer_graphene.svg", FIG_DIR / "fig3_bilayer_graphene.pdf", "Fig. 3 (Vector SVG)"),
+        (FIG_DIR / "fig4_quantum_rho_evolution.svg", FIG_DIR / "fig4_quantum_rho_evolution.pdf", "Fig. 4 (End Matter, Vector SVG)"),
     ]
-    tmp_dir = Path("/tmp/pptx_svg_previews")
+    tmp_dir = Path(tempfile.gettempdir()) / "pptx_svg_previews"
     tmp_dir.mkdir(parents=True, exist_ok=True)
     for svg_p, pdf_p, title in figs_info:
         if svg_p.exists() and pdf_p.exists():

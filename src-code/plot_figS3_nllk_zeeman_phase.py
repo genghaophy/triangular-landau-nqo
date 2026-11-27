@@ -1,7 +1,7 @@
-"""Finite-basis TI electric-dipole-loop calculations and analytical NLLK formula.
+"""Finite-basis TI dipole-loop calculations and analytical NLLK benchmark [Eq. (7)].
 
-All calculations in this module use natural units e=hbar=v_F=1.
-No amplitude, frequency, phase, or sign is fitted between the two methods.
+All calculations in this module use dimensionless units e=hbar=v_F=1.
+No amplitude, frequency, phase, or sign is fitted to the exact calculation.
 """
 from pathlib import Path
 import json
@@ -36,7 +36,7 @@ def thermal(x):
 
 
 def nllk(invB, temperature=0., gamma=.04, zeta=0., phi=0., pmax=24):
-    """Analytical NLLK formula [manuscript Eqs. (3) and (6)] in e=hbar=vF=1 at kappa=0."""
+    """Exact Eq. (6) in e=hbar=vF=1, with kappa=0 and lambda fixed."""
     invB = np.asarray(invB)
     B = 1/invB
     sB = np.sign(B)
@@ -68,7 +68,7 @@ def ti_dipoles(B, nll=NLL):
 
 
 def spectral_loop(E, eta, B, nodes, gamma):
-    """Complete finite-basis electric-dipole loop [manuscript Eq. (2)]."""
+    """Complete finite-basis Eq. (5), contracted before the energy integral."""
     P = (eta@eta)*eta.T
     result = []
     for energy in nodes:
@@ -99,7 +99,7 @@ def compute():
     for i,x in enumerate(invB):
         values.append(exact_at_field(1/x))
         if i%40==0:
-            print(f'S3 full two-band Eq. (2): {i+1}/{len(invB)} fields',flush=True)
+            print(f'S3 full two-band Eq. (5): {i+1}/{len(invB)} fields',flush=True)
     values=np.asarray(values).T
     # Common linear high-pass operator: five oscillation periods, cubic smooth
     # background, applied identically to numerical and analytical traces.
@@ -124,6 +124,7 @@ def build_s3(recompute=False):
     d['analytic']=np.array([nllk(x,T,.04) for T in TEMPERATURES]+
                            [nllk(x,0.,G) for G in GAMMAS])
     d['model']=d['analytic']-savgol_filter(d['analytic'],101,3,axis=1)
+    np.savez_compressed(CACHE,**d)
     scale=max(abs(d['model'][0]))
     style={'font.family':'STIXGeneral','mathtext.fontset':'stix','font.size':9.8,
            'axes.labelsize':10.2,'axes.titlesize':10.4,'xtick.labelsize':9.2,
@@ -138,8 +139,8 @@ def build_s3(recompute=False):
     with plt.rc_context(style):
         fig,axs=plt.subplots(2,2,figsize=(10,8))
         fig.subplots_adjust(left=.10,right=.97,bottom=.095,top=.93,hspace=.43,wspace=.46)
-        titles=['Thermal damping: Eqs. (2) and (3)',
-                'Disorder damping: Eqs. (2) and (3)',
+        titles=['Thermal damping: NLLK vs. full loop',
+                'Disorder damping: NLLK vs. full loop',
                 'Orbital–Zeeman phase diagram',
                 'Distinct compensation thresholds']
         for ax,label,title in zip(axs.flat,'abcd',titles):
@@ -166,7 +167,7 @@ def build_s3(recompute=False):
             axs[0,1].axhline(offset,color=GRID,lw=.6,zorder=0)
             axs[0,1].plot(x,d['model'][idx]/local+offset,color=col,lw=1.6,label=rf'$\Gamma={G:g}$')
             axs[0,1].plot(x[::4],d['osc'][idx,::4]/local+offset,'o',mfc='white',mec=col,ms=3.0,mew=.85)
-        axs[0,1].set(xlabel=r'$1/B_z$ (natural units)',ylabel=r'$\Delta\sigma^{(2)}$ / Eq. (3) scale + offset',
+        axs[0,1].set(xlabel=r'$1/B_z$ (natural units)',ylabel=r'$\Delta\sigma^{(2)}$ / NLLK scale + offset',
                      xlim=(.8,1.1),ylim=(-1.4,10.9))
         axs[0,1].set_xticks([.85,.95,1.05])
         axs[0,1].set_yticks([0,3,6,9])
@@ -187,7 +188,7 @@ def build_s3(recompute=False):
         axs[1,1].axvspan(.5,1,color='#E2E8F0',alpha=0.75,zorder=0)
         axs[1,1].axhline(0,color=GRID,lw=.7,zorder=1)
         axs[1,1].plot(z,1-2*z,color=RED,lw=1.9,label=r'Weak field: $1-2\zeta$')
-        axs[1,1].plot(z,1-z,color=INDIGO,lw=1.9,label=r'NL-LK: $1-\zeta$')
+        axs[1,1].plot(z,1-z,color=INDIGO,lw=1.9,label=r'NLLK: $1-\zeta$')
         axs[1,1].plot([.5,1],[0,0],'o',color=INK,ms=4.3,zorder=4)
         axs[1,1].set(xlabel=r'$\zeta=g_zm_c/(4m_e)$',ylabel='Signed amplitude / orbital value',
                      xlim=(0,1.8),ylim=(-2.7,1.25))

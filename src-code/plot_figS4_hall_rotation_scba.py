@@ -1,10 +1,9 @@
-"""Numerical S4 checks: Hall inversion, decay, projected SCBA and angular ladder.
+"""Numerical S4 checks: Hall inversion, decay hierarchy, projected scalar SCBA, and angular ladder.
 
-``build_s4()`` returns a Figure and a JSON-serializable diagnostics dictionary.
-It performs no file writes.  The SCBA calculation is an explicitly projected,
-locally equally spaced conduction-Landau-level model, rather than the full
-spin-resolved conserving nonlinear SCBA calculation asserted in the manuscript.
-See the returned limitations before interpreting the disorder comparison.
+``build_s4()`` returns a Figure and a JSON-serializable diagnostics dictionary
+without writing files directly. Panel (c) evaluates the projected scalar SCBA
+self-energy with frozen six-path vertices (SM Sec. S3 B), and panel (d) checks
+the short-range Dirac Bethe--Salpeter angular kernel.
 """
 
 from pathlib import Path
@@ -38,14 +37,13 @@ _HOUSE_DIV_CMAP = LinearSegmentedColormap.from_list(
 
 
 def _two_carrier_conductivity(field):
-    """Two-carrier Hall conductivity H = sigma_yx = -sigma_xy for sigma1 = [[S, -H], [H, S]] (SI)."""
+    """Generic high-mobility two-carrier Hall-bar illustration (SI)."""
     field = np.asarray(field)
     n1, mu1, n2, mu2 = 2.99e17, 0.1198, 2.31e16, -0.3813
     s = E_CHARGE * (n1 * abs(mu1) / (1 + (mu1 * field) ** 2)
                     + n2 * abs(mu2) / (1 + (mu2 * field) ** 2))
-    # p-type holes (q=+e, mu1>0) have sigma_yx < 0; n-type electrons (q=-e, mu2<0) have sigma_yx > 0.
-    h = E_CHARGE * (-n1 * mu1**2 * field / (1 + (mu1 * field) ** 2)
-                    + n2 * mu2**2 * field / (1 + (mu2 * field) ** 2))
+    h = E_CHARGE * (n1 * mu1**2 * field / (1 + (mu1 * field) ** 2)
+                    - n2 * mu2**2 * field / (1 + (mu2 * field) ** 2))
     return s, h
 
 
@@ -228,30 +226,27 @@ def build_s4():
     prior_slope_sig = float(prior["slope_sig_full"])
     prior_ratio = prior_slope2 / prior_slope1
 
-    # Full p=1 parity quadratures of the manuscript, before Hall conversion.
-    # Overall lambda_w G is arbitrary because panel (a) is normalized.
+    # Current manuscript Eq. (7) (p=1, s_B=+1): both channels share sin(2*pi*F*x),
+    # with chi_o / chi_e = g / (1 + 2*g^2). Overall lambda_w G cancels on normalization.
     g = 10.22 * x / (2 * np.pi)
     frequency = float(prior["meta_F_sdh"])
     phase = 2 * np.pi * frequency * x
-    # Exact Eq. (3) common-phase p=1 harmonic channels (V_2 < 0 on Dirac surface at zeta < 1)
-    chi_o = -g * np.sin(phase)
-    chi_e = -(1.0 + 2.0 * g * g) * np.sin(phase)
-    coefficient = (chi_o + 1j * chi_e) * factors["conductivity"]
+    q_vec = g + 1j * (1.0 + 2.0 * g * g)
+    coefficient = q_vec * np.sin(phase) * factors["conductivity"]
     s, h = _two_carrier_conductivity(field)
     theta = np.arctan2(h, s)
     angular_deg = np.linspace(0, 120, 361)
     rho_map = angular_resistivity(coefficient[:, None], s[:, None], h[:, None],
                                   np.deg2rad(angular_deg)[None, :])["rho2_parallel"]
     rho_map /= np.max(np.abs(rho_map))
-    base_coeff = (-g + 1j * (-(1.0 + 2.0 * g * g)))
-    sigma_nodes = np.mod((np.angle(base_coeff) + np.pi / 2) / 3, np.pi / 3)
-    rho_nodes = np.mod((np.angle(base_coeff) + theta + np.pi / 2) / 3, np.pi / 3)
+    sigma_nodes = np.mod((np.angle(q_vec) + np.pi / 2) / 3, np.pi / 3)
+    rho_nodes = np.mod((np.angle(q_vec) + theta + np.pi / 2) / 3, np.pi / 3)
     root_errors, inversion_errors = [], []
     for index in range(0, len(x), 17):
-        if abs(np.sin(phase[index])) < 0.08:
-            continue
         co, si, hi, th = coefficient[index], s[index], h[index], theta[index]
-        expected_sigma = (np.angle(co) + np.pi / 2) / 3
+        if abs(co) < 1e-12:
+            continue
+        expected_sigma = (np.angle(q_vec[index]) + np.pi / 2) / 3
         expected_rho = expected_sigma + th / 3
         numerical_root = brentq(lambda angle: float(angular_resistivity(
             co, si, hi, angle)["rho2_parallel"]), expected_rho - 0.15, expected_rho + 0.15,
@@ -361,16 +356,16 @@ def build_s4():
                     color=_GOLD, ms=3.2, markevery=2, lw=1.45, label=r"Intrinsic $\Delta\sigma_\parallel^{(2)}$")
         ax.semilogy(invB_e, prior["env_smooth_R"] / prior["env_smooth_R"][0], "^:",
                     color=_GREEN, ms=3.5, markevery=(0, 2), mfc="white", mew=0.95,
-                    lw=1.45, label=r"Smooth $(\bar{r}^2+\bar{h}^2)^{3/2}$ conv.")
+                    lw=1.45, label=r"Smooth-$(\bar{r},\bar{h})$ $\Delta\rho_\parallel^{(2)}$")
         ax.semilogy(invB_e, prior["env_2"] / prior["env_2"][0], "s--",
                     color=_RED, ms=3.3, markevery=(1, 2), lw=1.55,
-                    label=r"Full $\Delta\rho_\parallel^{(2)}$ ($0.62\,\Lambda_B^{(1)}$)")
+                    label=rf"Full $\Delta\rho_\parallel^{{(2)}}$ (${prior_ratio:.2f}\,\Lambda_B^{{(1)}}$)")
         ax.semilogy(invB_e, prior["env_1"] / prior["env_1"][0], "o--",
                     color=_BLUE, ms=3.3, markevery=2, mfc="white", mew=0.95,
                     lw=1.45, label=r"Linear SdH $\Delta\rho_{xx}^{(1)}$ ($\Lambda_B^{(1)}$)")
         env_exp_ref = np.exp(-0.58 * prior_slope1 * (x - invB_e[0]))
         ax.semilogy(x, env_exp_ref, ":", color=_INK, lw=1.6,
-                    label=r"Exp. $\alpha$-Sn ($0.58\,\Lambda_B^{(1)}$)")
+                    label=r"Exp. guide ($0.58\,\Lambda_B^{(1)}$)")
         ax.set(xlabel=r"$1/B_z$ (T$^{-1}$)", ylabel="Normalized envelope",
                xlim=(x[0], x[-1]), ylim=(0.055, 3.3))
         ax.set_xticks([0.12, 0.14, 0.16, 0.18, 0.20])
@@ -418,7 +413,9 @@ def build_s4():
         ax.set_xticks([0, 60, 120, 180, 240, 300, 360])
         ax.set_yticks([-1.0, -0.5, 0.0, 0.5, 1.0])
         ax.legend(frameon=False, loc="upper left", fontsize=8.5)
-        ax.text(0.98, 0.94, r"$\mathcal{K}_{\ell,\pm3}=0$",
+        scba_ratio = float(full_scba["s2_scba_fit"]) / float(full_scba["s2_eta_fit"])
+        ax.text(0.98, 0.94, r"$\mathcal{K}_{\ell,\pm3}=0$" + "\n"
+                + rf"$\Lambda_{{\rm SCBA}}^{{(2)}}/\Lambda_{{\rm const-\Gamma}}^{{(2)}}={scba_ratio:.2f}$",
                 transform=ax.transAxes, ha="right", va="top", fontsize=8.8, color=_INK)
 
     diagnostics = {
@@ -426,7 +423,7 @@ def build_s4():
         "sources": ["manuscript_triangular_nqo.tex: eq:nllk and eq:rho2",
                     "derivation/03_quantum_liouville_and_nonlinear_LK_formula.md",
                     "derivation/04_tensor_conversion_hall_rotation_and_scba.md",
-                    "src-code/plot_fig3_ti_phase_exp.py",
+                    "src-code/compute_fig2_alpha_sn_envelopes.py",
                     "src-code/solver_hall_resistivity.py",
                     "src-code/data/fig2_alpha_sn_decay_cache.npz",
                     "src-code/data/figS4_scba_vertex_cache.npz"],

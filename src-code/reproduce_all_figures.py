@@ -34,13 +34,14 @@ def run_step(label: str, cmd: list[str]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--main", action="store_true", help="Regenerate only the 3 main-text figures.")
+    parser.add_argument("--main", action="store_true", help="Regenerate only the 4 main-text / End Matter figures.")
     args = parser.parse_args()
 
     py = sys.executable
-    run_step("Main Fig. 1 (Triangular Landau Orbit & 3-Step Loop)", [py, "plot_fig1_landau_mechanism.py"])
+    run_step("Main Fig. 1 (Guiding-Center Scattering Mechanism)", [py, "plot_fig1_landau_mechanism.py"])
     run_step("Main Fig. 2 (Warped Dirac Surface & alpha-Sn Validation)", [py, "plot_fig2_dirac_exp.py"])
     run_step("Main Fig. 3 (Bernal Bilayer Graphene Real-Space & Disordered Torus)", [py, "plot_fig3_bilayer_graphene.py"])
+    run_step("End Matter Fig. 4 (Real-Space Local-Filling & Steady-State Evolution)", [py, "plot_fig4_endmatter_rho.py"])
 
     if not args.main:
         run_step("SM Fig. S5 (Bernal BLG Peierls Lattice & Hoppings)", [py, "plot_figS5_blg_lattice_hopping.py"])
