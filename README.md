@@ -31,6 +31,7 @@ triangular-landau-nqo/
     ├── plot_figS5_blg_lattice_hopping.py  # Supplemental Fig. S5
     ├── plot_figS6_blg_valleys_parity.py   # Supplemental Fig. S6
     ├── plot_figS7_blg_impurity_ldos.py    # Supplemental Fig. S7
+    ├── plot_figS8_blg_quantum_rho.py      # Supplemental Fig. S8 (purely triangular BLG local-filling evolution)
     ├── compute_fig*.py                    # Standalone heavy-compute archive builders
     ├── solver_*.py                        # Core physics & tight-binding solver modules
     └── data/                              # Precomputed .npz caches & digitized data (.csv)
@@ -55,7 +56,7 @@ pip install -r requirements.txt
 
 Run from the repository root (`triangular-landau-nqo/`):
 
-### 1. Reproduce all 11 main-text, End Matter, and supplemental figures from bundled caches
+### 1. Reproduce all 12 main-text, End Matter, and supplemental figures from bundled caches
 ```bash
 python3 src-code/reproduce_all_figures.py
 ```
@@ -67,8 +68,8 @@ python3 src-code/reproduce_all_figures.py --main
 ```
 
 ### 3. Recomputing caches vs. redrawing from bundled archives
-- All 11 manuscript and Supplemental Material figures (`Fig. 1`–`Fig. 4`, `Fig. S1`–`Fig. S7`) reproduce directly from the bundled `.npz` archives and digitized CSVs in `src-code/data/` via `reproduce_all_figures.py`.
-- Supplemental figure caches (`S1`–`S4`, `S6`, `S7`) can be recomputed directly from the microscopic solvers via:
+- All 12 manuscript and Supplemental Material figures (`Fig. 1`–`Fig. 4`, `Fig. S1`–`Fig. S8`) reproduce directly from the bundled `.npz` archives and digitized CSVs in `src-code/data/` via `reproduce_all_figures.py`.
+- Supplemental figure caches (`S1`–`S4`, `S6`–`S8`) can be recomputed directly from the microscopic solvers via:
 ```bash
 python3 src-code/plot_supplemental_figures.py --recompute
 ```
@@ -87,7 +88,7 @@ python3 src-code/plot_supplemental_figures.py --recompute
 | **Fig. 3** | Gate-switchable orbital NQOs in Bernal bilayer graphene (disk + disordered torus) | `plot_fig3_bilayer_graphene.py` | `compute_fig3_blg_disk_ldos.py`, `compute_fig3_blg_torus_disorder.py`, `solver_blg_continuum_landau.py`, `solver_blg_peierls_torus.py`, `data/fig3_*.npz` |
 | **Fig. 4** | End Matter real-space local-filling vs.\ steady-state kernel evolution ($\pm B_z$, $\tilde{\Gamma}$ sweep) | `plot_fig4_endmatter_rho.py` | Direct paired-doublet warped Dirac eigensolver ($N_{\mathrm{osc}}=22$, $n=4$) |
 
-### Supplemental Material (`Fig. S1`–`Fig. S7`)
+### Supplemental Material (`Fig. S1`–`Fig. S8`)
 
 | Figure | Description | Plotting Script (`src-code/`) | Core Solvers & Archives |
 | :--- | :--- | :--- | :--- |
@@ -98,3 +99,4 @@ python3 src-code/plot_supplemental_figures.py --recompute
 | **Fig. S5** | Four-sublattice Bernal BLG Peierls lattice, hoppings, & $\Delta n=\pm 3$ orbits | `plot_figS5_blg_lattice_hopping.py` | `solver_blg_continuum_landau.py` |
 | **Fig. S6** | Continuum BLG valley-resolved triangular states & gate-parity switching | `plot_figS6_blg_valleys_parity.py` | `solver_blg_continuum_landau.py`, `data/figS6_blg_valleys_cache.npz` |
 | **Fig. S7** | Open-disk BLG impurity-pinned triangular LDOS & octupole locking | `plot_figS7_blg_impurity_ldos.py` | Shift-invert Arnoldi tight-binding disk solver, `data/figS7_blg_impurity_ldos_cache.npz` |
+| **Fig. S8** | Purely triangular BLG real-space local-filling vs.\ steady-state evolution | `plot_figS8_blg_quantum_rho.py` | Direct paired-quadruplet 4-band BLG eigensolver ($N_{\mathrm{osc}}=64$, $E=88.81\;\mathrm{meV}$) |

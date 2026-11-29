@@ -5,7 +5,7 @@ Master figure reproduction pipeline for:
 
 Regenerates all 3 main-text figures (`figures/fig1_landau_mechanism.pdf`,
 `figures/fig2_dirac_exp.pdf`, `figures/fig3_bilayer_graphene.pdf`),
-all 7 Supplemental Material figures (`figures/figS1_*.pdf` .. `figures/figS7_*.pdf`),
+all 8 Supplemental Material figures (`figures/figS1_*.pdf` .. `figures/figS8_*.pdf`),
 and the editable vector PowerPoint deck (`figures/editable_figures_manuscript_nqo.pptx`)
 from the self-contained numerical archives inside `src-code/data/`.
 
@@ -45,7 +45,7 @@ def main() -> None:
 
     if not args.main:
         run_step("SM Fig. S5 (Bernal BLG Peierls Lattice & Hoppings)", [py, "plot_figS5_blg_lattice_hopping.py"])
-        run_step("SM Figs. S1-S4, S6, S7 (Calculated Supplemental Figures)", [py, "plot_supplemental_figures.py"])
+        run_step("SM Figs. S1-S4, S6-S8 (Calculated Supplemental Figures)", [py, "plot_supplemental_figures.py"])
         if importlib.util.find_spec("pptx") is not None:
             run_step("Editable Vector PowerPoint Master", [py, "export_editable_pptx.py"])
         else:

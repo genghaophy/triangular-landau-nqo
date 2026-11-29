@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reproduce Supplemental Figures S1, S2, S3, S4, S6, and S7 with layout audits.
+"""Reproduce Supplemental Figures S1, S2, S3, S4, S6, S7, and S8 with layout audits.
 
 Run from any directory:
     python3 src-code/plot_supplemental_figures.py
@@ -41,6 +41,7 @@ STEMS={
     'S4':'figS4_hall_rotation_scba',
     'S6':'figS6_blg_valleys_parity',
     'S7':'figS7_blg_impurity_ldos',
+    'S8':'figS8_blg_quantum_rho',
 }
 
 
@@ -258,7 +259,8 @@ def main():
     from plot_figS4_hall_rotation_scba import build_figS4
     from plot_figS6_blg_valleys_parity import build_figS6
     from plot_figS7_blg_impurity_ldos import build_figS7
-    builders=dict(S1=build_figS1,S2=build_figS2,S3=build_figS3,S4=build_figS4,S6=build_figS6,S7=build_figS7)
+    from plot_figS8_blg_quantum_rho import build_figS8
+    builders=dict(S1=build_figS1,S2=build_figS2,S3=build_figS3,S4=build_figS4,S6=build_figS6,S7=build_figS7,S8=build_figS8)
     OUT.mkdir(exist_ok=True)
     diagnostics={}; layouts={}; previews={}
     start=time.monotonic()
@@ -282,8 +284,8 @@ def main():
         for name in ('figures','layout','previews'):
             old.setdefault(name,{}).update(report[name]);report[name]=old[name]
         report['all_layout_checks_passed']=len(report['layout'])==len(STEMS) and all(x['passed'] for x in report['layout'].values())
-    artifacts=[*OUT.glob('figS[1-7]_*.pdf'),*OUT.glob('figS[1-7]_*.svg'),
-               *(OUT/'supplemental_previews').glob('sm_figS[1-7].png')]
+    artifacts=[*OUT.glob('figS[1-8]_*.pdf'),*OUT.glob('figS[1-8]_*.svg'),
+               *(OUT/'supplemental_previews').glob('sm_figS[1-8].png')]
     report['artifact_sha256']={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest()
                                for p in artifacts}
     target.write_text(json.dumps(report,indent=2,default=json_value,allow_nan=False)+'\n')
