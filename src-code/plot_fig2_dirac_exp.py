@@ -124,6 +124,7 @@ def compensated_hallbar_rh(B):
         - (n_tss * E_CHG * (mu_tss ** 2) * B) / (1.0 + (mu_tss * B) ** 2)
     )
     denom = sxx ** 2 + sxy ** 2
+    # sigma = [[sxx, sxy], [-sxy, sxx]] => rho = sigma^{-1} = [[r, h], [-h, r]] with h = -sxy / denom
     return sxx / denom, -sxy / denom
 
 
@@ -278,9 +279,9 @@ def compute_panel_b_benchmark(npz_cross):
     lB2_scba = HBAR / (E_CHG * B_scba)
     V2_scba = -lam_w / (HBAR * lB2_scba)
 
-    u_nodes, u_weights = np.polynomial.legendre.leggauss(24)
-    u_nodes = 8.0 * u_nodes
-    w_th = 8.0 * u_weights / (4.0 * (np.cosh(u_nodes / 2.0) ** 2))
+    u_nodes, u_weights = np.polynomial.legendre.leggauss(384)
+    u_nodes = 16.0 * u_nodes
+    w_th = 16.0 * u_weights / (4.0 * (np.cosh(u_nodes / 2.0) ** 2))
     E_shifts_meV = u_nodes * kBT_meV
     local_phase = np.mod(F_ons * invB_scba, 1.0)
     levels = np.arange(-45, 46)

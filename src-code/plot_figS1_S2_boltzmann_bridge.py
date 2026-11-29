@@ -540,21 +540,26 @@ def _quantum_basis(B, E0=2.3, broadening=.08, n_basis=90):
 
 def _quantum_contraction(basis, phi, dm_check=False):
     bulk = basis["bulk"]
-    E = basis["E"][bulk]
+    E_all = basis["E"]
+    E = E_all[bulk]
     U = basis["U"]
     d, ea = basis["d"][bulk], basis["ea"][bulk]
-    eta = (np.cos(phi)*basis["ex"]+np.sin(phi)*basis["ey"])[np.ix_(bulk, bulk)]
+    eta_all = np.cos(phi)*basis["ex"] + np.sin(phi)*basis["ey"]
+    eta = eta_all[np.ix_(bulk, bulk)]
     even, odd, sr_lhs, static, sr_rhs = [], [], [], [], []
     _, vp, d3H, _, _, _ = _quantum_operators(basis["B"], phi, n_basis=basis["n_basis"])
     V3 = (U.conj().T@d3H@U)[np.ix_(bulk, bulk)]
     for alpha in range(len(bulk)):
+        alpha_full = bulk[alpha]
         D = eta[alpha, :, None]*eta*eta[:, alpha][None, :]
+        D_full = eta_all[alpha_full, :, None]*eta_all*eta_all[:, alpha_full][None, :]
         w = 2*ea[alpha]*d[None, :]-2*ea[alpha]**2*d[:, None]*d[None, :]+ea[alpha]**2*d[:, None]**2
         even.append(float(np.sum(w.imag*D.real)))
         odd.append(float(np.sum(w.real*D.imag)))
-        sr_lhs.append(float(np.sum((E[:, None]-E[None, :])*D.imag)))
+        # Exact operator commutator sum rule requires complete intermediate states beta, gamma.
+        sr_lhs.append(float(np.sum((E_all[:, None]-E_all[None, :])*D_full.imag)))
         sr_rhs.append(float(-V3[alpha, alpha].real/3))
-        static.append(np.sum(D))
+        static.append(np.sum(D_full))
     even, odd = np.asarray(even), np.asarray(odd)
     weights = basis["spectral"][bulk]
     result = {"even": float(weights@even), "odd": float(weights@odd),
@@ -575,6 +580,7 @@ def build_s2(recompute=False):
     """Symmetric-gauge density, length-gauge density-matrix check, angular parity and sum rule."""
     schematic = _module("solver_dirac_symmetric_orbit")
     cache_path, stamp, cache = _read_cache("figS2_triangular_orbit", recompute, ["solver_dirac_symmetric_orbit.py"])
+    cache_hit = bool(cache)
     plt.rcParams.update(_style_dict(scale=1.0))
     fig, axs = plt.subplots(2, 2, figsize=(10, 8))
     fig.subplots_adjust(left=.10, right=.92, bottom=.095, top=.93, wspace=.42, hspace=.44)
@@ -813,7 +819,8 @@ def build_s2(recompute=False):
     diagnostics["commutator_sum_rule"] = {"states": sumrule,
         "identity": "sum_(beta,gamma) (E_beta-E_gamma) Im D = -<d^3 H_B / d Pi_parallel^3>/3 = -2 lambda cos(3phi) <sigma_z>",
         "max_absolute_residual": max(row["max_absolute_residual"] for row in sumrule)}
-    _write_cache(cache_path, stamp, cache)
+    if recompute or not cache_hit:
+        _write_cache(cache_path, stamp, cache)
     diagnostics["cache"] = {"path": str(cache_path), "source_sha256": stamp}
     return fig, diagnostics
 

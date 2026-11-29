@@ -14,7 +14,7 @@ Python $\ge 3.10$ with the following scientific packages:
 
 ## Quick Reproduction
 
-From the repository root, regenerate all 4 main-text / End Matter figures (`figures/fig1_*.pdf`–`figures/fig4_*.pdf`), all 7 Supplemental Material figures (`figures/figS1_*.pdf`–`figures/figS7_*.pdf`), and (when `python-pptx` is installed) the editable vector PowerPoint deck from the bundled `.npz` caches:
+From the repository root, regenerate all 4 main-text / End Matter figures (`figures/fig1_*.pdf`–`figures/fig4_*.pdf`), all 8 Supplemental Material figures (`figures/figS1_*.pdf`–`figures/figS8_*.pdf`), and (when `python-pptx` is installed) the editable vector PowerPoint deck from the bundled `.npz` caches:
 
 ```bash
 python3 src-code/reproduce_all_figures.py
@@ -26,6 +26,12 @@ To regenerate only the 4 PRL main-text / End Matter figures:
 python3 src-code/reproduce_all_figures.py --main
 ```
 
+To verify End Matter Table II and SM Table S4 (term-by-term broadening decomposition across $\tilde{\Gamma}$ for warped Dirac states and four-band Bernal BLG):
+
+```bash
+python3 src-code/verify_tableS4_gamma_decomposition.py --symbolic --convergence
+```
+
 To recompute Supplemental Material caches (`S1`–`S4`, `S6`, `S7`) from scratch instead of reading the bundled `.npz` archives in `src-code/data/`:
 
 ```bash
@@ -34,11 +40,12 @@ python3 src-code/plot_supplemental_figures.py --recompute
 
 ## Directory and Script Organization
 
-### 1. Pipeline Entry Points
+### 1. Pipeline Entry Points & Table Verifiers
 | Script | Purpose |
 | :--- | :--- |
-| `reproduce_all_figures.py` | Master pipeline regenerating all 11 manuscript/End Matter/SM figures from bundled caches |
+| `reproduce_all_figures.py` | Master pipeline regenerating all 12 manuscript/End Matter/SM figures from bundled caches |
 | `plot_supplemental_figures.py` | Unified generator and PyMuPDF layout verifier for Supplemental Figs. S1–S4, S6, and S7 |
+| `verify_tableS4_gamma_decomposition.py` | Standalone verification of End Matter Table II, SM Table S4, and SM Eq. (S51) across $\tilde{\Gamma}$ |
 | `export_editable_pptx.py` | Exports editable vector PowerPoint slides (`figures/editable_figures_manuscript_nqo.pptx`) |
 | `svg_utils.py` | Portable SVG font and STIX Private Use Area glyph sanitizer |
 
@@ -50,7 +57,7 @@ python3 src-code/plot_supplemental_figures.py --recompute
 | **Fig. 3** | `plot_fig3_bilayer_graphene.py` | `compute_fig3_blg_disk_ldos.py`, `compute_fig3_blg_torus_disorder.py`, `data/fig3_blg_disk_ldos_cache.npz`, `data/fig3_blg_torus_disorder_cache.npz` |
 | **Fig. 4** | `plot_fig4_endmatter_rho.py` | Paired-doublet warped Dirac eigensolver ($N_{\mathrm{osc}}=22$, $n=4$) |
 
-### 3. Supplemental Material Figure Scripts (`figures/figS1_*.pdf`–`figures/figS7_*.pdf`)
+### 3. Supplemental Material Figure Scripts (`figures/figS1_*.pdf`–`figures/figS8_*.pdf`)
 | SM Figure | Script | Primary Solver / Data Archive |
 | :--- | :--- | :--- |
 | **Fig. S1** | `plot_figS1_S2_boltzmann_bridge.py` (`build_figS1`) | `solver_boltzmann_channels.py`, `solver_boltzmann_collocation.py`, `solver_boltzmann_periodic.py`, `data/figS1_boltzmann_channels_cache.npz` |
@@ -60,6 +67,7 @@ python3 src-code/plot_supplemental_figures.py --recompute
 | **Fig. S5** | `plot_figS5_blg_lattice_hopping.py` | `solver_blg_continuum_landau.py` (Bernal BLG Peierls lattice & $\Delta n=\pm 3$ orbits) |
 | **Fig. S6** | `plot_figS6_blg_valleys_parity.py` (`build_figS6`) | `solver_blg_continuum_landau.py`, `data/figS6_blg_valleys_cache.npz` |
 | **Fig. S7** | `plot_figS7_blg_impurity_ldos.py` (`build_figS7`) | Symmetric-gauge open-disk BLG LDOS & octupole locking, `data/figS7_blg_impurity_ldos_cache.npz` |
+| **Fig. S8** | `plot_figS8_blg_quantum_rho.py` | Direct paired-quadruplet 4-band BLG eigensolver ($N_{\mathrm{osc}}=64$, $E=88.81\;\mathrm{meV}$) |
 
 ### 4. Core Physics Solvers (`solver_*.py`)
 - `solver_boltzmann_channels.py`: Closed-form rational semiclassical Boltzmann form factors $\mathcal{F}_{m,D,Z}(\beta,\kappa)$.

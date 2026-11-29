@@ -241,6 +241,11 @@ def build_complete_archive(base_dir: str, force_recompute: bool = False) -> str:
     generator_script_path = os.path.abspath(__file__)
     archive_path = os.path.join(base_dir, "data", "fig2_alpha_sn_decay_cache.npz")
 
+    if not os.path.exists(upstream_npz_path):
+        import subprocess
+        print("Upstream data/dirac_landau_kubo_verification.npz not found; running solver_dirac_landau_kubo.py first...", flush=True)
+        subprocess.run([sys.executable, verify_script_path], cwd=base_dir, check=True)
+
     sha_upstream = sha256_file(upstream_npz_path)
     sha_verify = sha256_file(verify_script_path)
     sha_generator = sha256_file(generator_script_path)

@@ -313,7 +313,7 @@ def build_s5(recompute=False):
         computation='Independent diagonalization at every gate/field/cutoff; own numerical-source-versioned cache only',
         cache=cache_meta,
         fresh_computation_seconds=float(data['computation_seconds']),
-        response_formula='Manuscript Eq. (2), full weighted three-step cyclotron dipole loop',
+        response_formula='Manuscript Eq. (3), full weighted three-step cyclotron dipole loop',
         linear_formula='|B|/2 sum_ab |v_u,ab|^2 A_a A_b',
         model=dict(mu_eV=MU, Gamma_eV=GAMMA, v3_over_vF=V3,
                    gamma1_eV=.40, spin_Zeeman=0, SOC=0, valleys=[1, -1]),

@@ -83,6 +83,8 @@ class WarpedDiracLandauSystem:
           v_{xx} = -v_{yy} = (3*sqrt(2)*lambda_* / (hbar^2 * l_B)) (a^dag + a) sigma_z
           v_{xy} = v_{yx}  = (3*sqrt(2)*i*lambda_* / (hbar^2 * l_B)) (a^dag - a) sigma_z
         """
+        if B <= 0.0:
+            raise ValueError("build_operators expects B > 0; negative B_z follows by time-reversal parity.")
         lB = np.sqrt(hbar / (e_charge * B))
         area_quantum = 2.0 * np.pi * (lB ** 2)
 
@@ -219,6 +221,8 @@ def evaluate_directional_kubo(
     r_fs = 1.0 / (E_fs[:, None] - evals[None, :] + 1.0j * eta_J)
     a_fs = r_fs.conj()
     rp_fs = -(r_fs ** 2)
+    if T_K <= 0.0:
+        raise ValueError("evaluate_directional_kubo requires finite temperature T_K > 0.")
     x_fs = (E_fs - mu_J) / kBT
     f_fs = expit(-x_fs)
     g_fs = expit(x_fs) * expit(-x_fs) / kBT

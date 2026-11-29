@@ -32,6 +32,7 @@ triangular-landau-nqo/
     ├── plot_figS6_blg_valleys_parity.py   # Supplemental Fig. S6
     ├── plot_figS7_blg_impurity_ldos.py    # Supplemental Fig. S7
     ├── plot_figS8_blg_quantum_rho.py      # Supplemental Fig. S8 (purely triangular BLG local-filling evolution)
+    ├── verify_tableS4_gamma_decomposition.py  # Reproduces End Matter Table II & SM Table S4 (all-Gamma breakdown)
     ├── compute_fig*.py                    # Standalone heavy-compute archive builders
     ├── solver_*.py                        # Core physics & tight-binding solver modules
     └── data/                              # Precomputed .npz caches & digitized data (.csv)
@@ -67,7 +68,12 @@ Generated PDF/SVG figures are written to `figures/` (excluded from git via `.git
 python3 src-code/reproduce_all_figures.py --main
 ```
 
-### 3. Recomputing caches vs. redrawing from bundled archives
+### 3. Verify End Matter Table II & SM Table S4 (broadening-regime decomposition across $\tilde{\Gamma}$)
+```bash
+python3 src-code/verify_tableS4_gamma_decomposition.py --symbolic --convergence
+```
+
+### 4. Recomputing caches vs. redrawing from bundled archives
 - All 12 manuscript and Supplemental Material figures (`Fig. 1`–`Fig. 4`, `Fig. S1`–`Fig. S8`) reproduce directly from the bundled `.npz` archives and digitized CSVs in `src-code/data/` via `reproduce_all_figures.py`.
 - Supplemental figure caches (`S1`–`S4`, `S6`–`S8`) can be recomputed directly from the microscopic solvers via:
 ```bash

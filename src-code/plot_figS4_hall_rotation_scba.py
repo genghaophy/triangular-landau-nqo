@@ -2,7 +2,7 @@
 
 ``build_s4()`` returns a Figure and a JSON-serializable diagnostics dictionary
 without writing files directly. Panel (c) evaluates the projected scalar SCBA
-self-energy with frozen six-path vertices (SM Sec. S3 B), and panel (d) checks
+self-energy with frozen six-path vertices (SM Sec. S3 C), and panel (d) checks
 the short-range Dirac Bethe--Salpeter angular kernel.
 """
 
