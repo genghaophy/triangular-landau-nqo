@@ -11,9 +11,12 @@ Checks performed:
      to machine precision (< 1e-12) at every Fermi energy and broadening.
   2. Exact mirror-symmetry vanishing along E || x: max|sigma_{xxx,I}, sigma_{xxx,IIa}| < 4.2e-13.
   3. Full numerical Table S4 benchmark (N_E = 128, M = 24 alias-free joint harmonic
-     regression over [E_{n-1/2}, E_{n+1/2})) comparing Analytical NLLK, Warped Dirac
-     (n = 10, lambda_w = 0.025, N_cut = 80), and Four-band Bernal BLG (K_+, U_0 = +60 meV,
-     B_z = 7.41 T, E_n = 88.81 meV, N_cut = 64) across tilde_Gamma = 0.05..2.50.
+     regression over the E_n-centered period [E_n - hbar|omega_c|/2, E_n + hbar|omega_c|/2))
+     comparing Analytical NLLK, Warped Dirac (n = 10, lambda_w = 0.025, N_cut = 80), and
+     Four-band Bernal BLG (K_+, U_0 = +60 meV, B_z = 7.41 T, E_n = 88.81 meV, N_cut = 64)
+     across tilde_Gamma = 0.05..2.50. The constant regression term sigma^(0) represents a
+     single-cell average at low tilde_Gamma and converges exponentially to the continuum
+     Poisson p = 0 smooth background in the overdamped limit (tilde_Gamma = 2.50).
   4. Optional UV cutoff convergence check (--convergence: N_cut = 64 -> 128 for BLG,
      80 -> 128 for Dirac at tilde_Gamma = 2.50) and symbolic O(1/n_0) Term I verification
      (--symbolic, requires sympy).
@@ -181,7 +184,9 @@ def eval_terms_eigenbasis(evals, U, eta_op, E_arr, Gamma):
 
 
 def decompose_cell(evals, U, ex, ey, E_prev, E_curr, E_next, tG_list, N_E: int = 128, M_harm: int = 24):
-    """Joint Fourier + linear-drift regression over one Landau period [E_{n-1/2}, E_{n+1/2})."""
+    """Joint Fourier + linear-drift regression over the E_n-centered Landau period
+    [E_n - hbar|omega_c|/2, E_n + hbar|omega_c|/2) with hbar|omega_c| = (E_{n+1} - E_{n-1})/2.
+    """
     E_lo = 0.5 * (E_prev + E_curr)
     E_hi = 0.5 * (E_curr + E_next)
     hwc = E_hi - E_lo
