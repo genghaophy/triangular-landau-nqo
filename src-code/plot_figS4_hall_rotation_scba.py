@@ -7,6 +7,7 @@ the short-range Dirac Bethe--Salpeter angular kernel.
 """
 
 from pathlib import Path
+import sys
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -15,12 +16,20 @@ from matplotlib.colors import LinearSegmentedColormap
 from scipy.constants import elementary_charge as E_CHARGE, hbar, k, m_e
 from scipy.optimize import brentq
 
-from solver_hall_resistivity import angular_resistivity
+_SRC = Path(__file__).resolve().parent
+_REPO_ROOT = str(_SRC.parent)
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from nqo_core.nllk import angular_resistivity
+from nqo_core.scba import (
+    eval_projected_scba_loop as _spectral_loop,
+    solve_dirac_angular_ladder as _angular_ladder,
+    solve_scalar_scba_landau as _scalar_scba,
+)
 
 
 plt.rcParams["legend.frameon"] = False
-
-_SRC = Path(__file__).resolve().parent
 _INK = "#141A24"
 _GRID = "#CBD5E1"
 _BLUE = "#1E40AF"      # Royal blue (linear SdH, bare source, SCBA DOS)
@@ -88,119 +97,6 @@ def _tensor_check(s, h, coefficient, angles):
     return float(np.max(np.abs(direct - analytic)) / np.max(np.abs(analytic)))
 
 
-def _scalar_scba(energy_mev, hw_mev, phase, gamma_mev,
-                 eta_fraction=1e-3, tolerance=2e-10, max_iterations=6000):
-    r"""Retarded SCBA for an infinite equally spaced local Landau ladder.
-
-    Sigma = W_B sum_n [E+i eta-(n-phase)hw-Sigma]^-1,
-    W_B = Gamma_0 hw/pi.  The symmetric infinite sum is evaluated exactly:
-    Sigma = Gamma_0 cot(pi*((E+i eta-Sigma)/hw+phase)).
-    Gamma_0 is the zero-field continuum half-width, not a fitted SCBA width.
-    """
-    energy_mev, hw_mev, phase = np.broadcast_arrays(energy_mev, hw_mev, phase)
-    eta = eta_fraction * gamma_mev
-    sigma = np.full(energy_mev.shape, -1j * gamma_mev, dtype=complex)
-    change = np.inf
-    for iteration in range(max_iterations):
-        target = gamma_mev / np.tan(np.pi * ((energy_mev + 1j * eta - sigma) / hw_mev + phase))
-        updated = 0.6 * sigma + 0.4 * target
-        change = float(np.max(np.abs(updated - sigma)) / gamma_mev)
-        sigma = updated
-        if change < tolerance:
-            break
-    residual = np.max(np.abs(sigma - gamma_mev / np.tan(
-        np.pi * ((energy_mev + 1j * eta - sigma) / hw_mev + phase)))) / gamma_mev
-    if residual > 2e-7 or np.max(sigma.imag) > 0:
-        raise RuntimeError(f"SCBA did not converge to a retarded solution: {residual:g}")
-    return sigma, {"iterations": iteration + 1,
-                   "relative_fixed_point_residual": float(residual),
-                   "max_imaginary_self_energy_meV": float(np.max(sigma.imag)),
-                   "eta_meV": float(eta)}
-
-
-def _spectral_loop(field, hw_mev, phase, sigma_mev, eta_mev, half_cutoff=40):
-    """Leading-in-warping three-step loop of derivation/03, at E=mu, T=0.
-
-    The local intraband vertices have v_(n+1,n)=exp(-i phi)/2 and
-    delta_v_(n+2,n)=-(B/10 T)exp(i phi).  Their six closed triangle paths
-    are summed explicitly, with the Fermi-sea-subtracted A_a d_b^2 d_c kernel.
-    Overall material constants cancel in the common normalization of each
-    comparison.  Contact terms are the subleading O(1/n_F) terms omitted in
-    the provided semiclassical conduction-band reduction.
-    """
-    field, hw_mev, phase, sigma_mev = np.broadcast_arrays(field, hw_mev, phase, sigma_mev)
-    levels = np.arange(-half_cutoff, half_cutoff + 1)
-    propagators = 1 / (1j * eta_mev - (levels[None, :] - phase[:, None]) * hw_mev[:, None]
-                       - sigma_mev[:, None])
-    spectral = -propagators.imag / np.pi
-    dos = hw_mev * np.sum(spectral, axis=1)
-
-    def loop(angle):
-        answer = np.zeros(field.shape, dtype=complex)
-        for step_ab in (-2, -1, 1, 2):
-            for step_bc in (-2, -1, 1, 2):
-                step_ca = -step_ab - step_bc
-                if sorted((abs(step_ab), abs(step_bc), abs(step_ca))) != [1, 1, 2]:
-                    continue
-                ia = np.arange(2, len(levels) - 2)
-                ib, ic = ia + step_ab, ia + step_ab + step_bc
-                valid = (ic >= 0) & (ic < len(levels))
-                ia, ib, ic = ia[valid], ib[valid], ic[valid]
-
-                def vertex(step):
-                    if abs(step) == 1:
-                        return 0.5 * np.exp(-1j * np.sign(step) * angle)
-                    return -(field / 10) * np.exp(1j * np.sign(step) * angle)
-
-                product = vertex(-step_ab) * vertex(-step_bc) * vertex(-step_ca)
-                answer += product * np.sum(spectral[:, ia] * propagators[:, ib]**2
-                                            * propagators[:, ic], axis=1)
-        # B is the Landau degeneracy; the second-neighbour vertex supplies
-        # the other B in the semiclassical B^-2 loop prefactor.
-        return -2 * field * answer.real
-
-    return dos, loop(0.0), loop(np.pi / 6)
-
-
-def _angular_ladder(n_angles=144):
-    """Solve the charge-neutral s-wave scalar-impurity Dirac angular ladder.
-
-    Projecting scalar point disorder onto an unwarped Dirac conduction spinor
-    gives K(theta,theta')=[1+cos(theta-theta')]/(2 pi), with eigenvalues
-    1, 1/2, 1/2 in l=0,+1,-1 and zero otherwise.  A uniform rank-one projector
-    fixes the conserved density mode while solving (I-K)Gamma=source on the
-    zero-mean sector.  The pure isotropic s-wave kernel is tested separately.
-    """
-    angle = np.arange(n_angles) * 2 * np.pi / n_angles
-    p0 = np.ones((n_angles, n_angles)) / n_angles
-    overlap = (1 + np.cos(angle[:, None] - angle[None, :])) / n_angles
-    # Multiple independent right-hand sides, solved together numerically.
-    source = np.column_stack((np.cos(angle), np.sin(angle),
-                              np.cos(3 * angle), np.sin(3 * angle)))
-    dressed = np.linalg.solve(np.eye(n_angles) - overlap + p0, source)
-    isotropic = np.linalg.solve(np.eye(n_angles) - p0 + p0, source[:, 2:])
-    residual = (np.eye(n_angles) - overlap) @ dressed - source
-    harmonics = np.arange(-6, 7)
-    fourier = np.exp(-1j * angle[:, None] * harmonics[None, :]) / n_angles
-    ladder_fourier = fourier.T @ overlap @ fourier.conj() * n_angles
-    l3 = np.where(np.abs(harmonics) == 3)[0]
-    source_fourier = fourier.T @ dressed[:, 2:]
-    outside = np.abs(harmonics) != 3
-    report = {
-        "kernel": "[1+cos(theta-theta')]/N from the scalar short-range Dirac spinor overlap",
-        "pure_s_wave_kernel": "1/N; l=0 density mode fixed to zero",
-        "angle_points": n_angles,
-        "relative_equation_residual": float(np.max(np.abs(residual))),
-        "l1_vertex_enhancement": float(np.linalg.norm(dressed[:, 0]) / np.linalg.norm(source[:, 0])),
-        "l3_vertex_enhancement": float(np.linalg.norm(dressed[:, 2]) / np.linalg.norm(source[:, 2])),
-        "l3_kernel_column_max": float(np.max(np.abs(ladder_fourier[:, l3]))),
-        "l3_forbidden_harmonic_max": float(np.max(np.abs(source_fourier[outside]))),
-        "pure_s_wave_l3_change_max": float(np.max(np.abs(isotropic - source[:, 2:]))),
-        "angular_source": "cos(3 phi) and sin(3 phi), solved as independent right-hand sides",
-    }
-    return angle, source[:, 2:], dressed[:, 2:], report
-
-
 def build_s4():
     """Return the 10 x 8 inch S4 figure and primary-artifact diagnostics."""
     with np.load(_SRC / "data" / "fig2_alpha_sn_decay_cache.npz") as archive:
@@ -226,7 +122,7 @@ def build_s4():
     prior_slope_sig = float(prior["slope_sig_full"])
     prior_ratio = prior_slope2 / prior_slope1
 
-    # Current manuscript Eq. (7) (p=1, s_B=+1): both channels share sin(2*pi*F*x),
+    # Current manuscript Eq. (6) (p=1, s_B=+1): both channels share sin(2*pi*F*x),
     # with chi_o / chi_e = g / (1 + 2*g^2). Overall lambda_w G cancels on normalization.
     g = 10.22 * x / (2 * np.pi)
     frequency = float(prior["meta_F_sdh"])

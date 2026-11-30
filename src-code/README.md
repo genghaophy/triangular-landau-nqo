@@ -5,6 +5,9 @@ Code and precomputed numerical archives accompanying the manuscript:
 > **Nonlinear Quantum Oscillations from Triangular Landau Orbits**  
 > H. Geng, G. Y. Qi, K. X. Jia, L. Sheng, and D. Y. Xing
 
+> **Looking for clean, standalone core algorithms?**  
+> See [`../nqo_core/`](../nqo_core/README.md) and [`../ALGORITHM_GUIDE.md`](../ALGORITHM_GUIDE.md). The live verification, real-space evolution, NLLK, Hall-inversion, and projected SCBA scripts below (`verify_tableS4_gamma_decomposition.py`, `plot_fig4_endmatter_rho.py`, `plot_figS8_blg_quantum_rho.py`, `plot_figS3_nllk_zeeman_phase.py`, `plot_figS4_hall_rotation_scba.py`, `solver_hall_resistivity.py`) delegate their core physics directly to `nqo_core/`, while preserving every script name cited in Supplemental Material Table S7 and every `.npz` cache provenance hash.
+
 ## Requirements
 
 Python $\ge 3.10$ with the following scientific packages:
@@ -20,19 +23,19 @@ From the repository root, regenerate all 4 main-text / End Matter figures (`figu
 python3 src-code/reproduce_all_figures.py
 ```
 
-To regenerate only the 4 PRL main-text / End Matter figures:
+To regenerate only the 4 main-text / End Matter figures:
 
 ```bash
 python3 src-code/reproduce_all_figures.py --main
 ```
 
-To verify End Matter Table II and SM Table S4 (term-by-term broadening decomposition across $\tilde{\Gamma}$ for warped Dirac states and four-band Bernal BLG):
+To verify End Matter Table II and SM Table S4 (term-by-term broadening decomposition across $\tilde{\Gamma}$ for warped Dirac states and four-band Bernal BLG, plus SymPy verification of SM Eq. (S43)):
 
 ```bash
 python3 src-code/verify_tableS4_gamma_decomposition.py --symbolic --convergence
 ```
 
-To recompute Supplemental Material caches (`S1`–`S4`, `S6`, `S7`) from scratch instead of reading the bundled `.npz` archives in `src-code/data/`:
+To recompute Supplemental Material caches (`S2`, `S3`, `S6`, `S7`) from scratch instead of reading the bundled `.npz` archives in `src-code/data/` (`S1` and `S8` evaluate live; `S4` loads the bundled full-SCBA archive while evaluating Hall-rotation, projected-SCBA, and Dirac-ladder checks live):
 
 ```bash
 python3 src-code/plot_supplemental_figures.py --recompute
@@ -44,8 +47,8 @@ python3 src-code/plot_supplemental_figures.py --recompute
 | Script | Purpose |
 | :--- | :--- |
 | `reproduce_all_figures.py` | Master pipeline regenerating all 12 manuscript/End Matter/SM figures from bundled caches |
-| `plot_supplemental_figures.py` | Unified generator and PyMuPDF layout verifier for Supplemental Figs. S1–S4, S6, and S7 |
-| `verify_tableS4_gamma_decomposition.py` | Standalone verification of End Matter Table II, SM Table S4, and SM Eq. (S51) across $\tilde{\Gamma}$ |
+| `plot_supplemental_figures.py` | Unified generator and PyMuPDF layout verifier for Supplemental Figs. S1–S4, S6, S7, and S8 |
+| `verify_tableS4_gamma_decomposition.py` | Standalone verification of End Matter Table II, SM Table S4, and SM Eq. (S43) across $\tilde{\Gamma}$ |
 | `export_editable_pptx.py` | Exports editable vector PowerPoint slides (`figures/editable_figures_manuscript_nqo.pptx`) |
 | `svg_utils.py` | Portable SVG font and STIX Private Use Area glyph sanitizer |
 

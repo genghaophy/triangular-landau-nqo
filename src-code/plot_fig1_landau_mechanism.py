@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Production script for Main Text Figure 1 (native PRL double-column: 178 x 92 mm).
+"""Production script for Main Text Figure 1 (native two-column width: 178 x 92 mm).
 Standardized condensed-matter magnetotransport terminology aligned with Kubo (1959),
 Ando & Uemura (1974), Dmitriev et al. (RMP 2012), and the manuscript text:
 

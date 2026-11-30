@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Generate the 4 PRL Main-Text Figures strictly adhering to APS (Physical Review Letters)
+Generate the Main-Text Figures strictly adhering to APS two-column
 figure preparation guidelines:
   - Exact two-column width: 17.78 cm (7.000 inches, conventionally 17.8 cm) at 600 dpi
   - NO internal subplot titles (`set_title` and `suptitle` are never used; all descriptive text,
@@ -798,7 +798,7 @@ def build_complete_archive(base_dir: str, force_recompute: bool = False) -> str:
 
 def render_figures_from_archive(archive_path: str, out_dir: str) -> None:
     """
-    Render all 4 PRL main-text figures strictly from `data/fig2_alpha_sn_decay_cache.npz`
+    Render main-text diagnostic figures strictly from `data/fig2_alpha_sn_decay_cache.npz`
     with zero external file dependencies.
     """
     arc = np.load(archive_path)

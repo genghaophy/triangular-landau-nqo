@@ -21,10 +21,10 @@ basis cutoff N_osc = 36):
 """
 from __future__ import annotations
 
+import sys
 import time
 from pathlib import Path
 import numpy as np
-from scipy.special import gammaln
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -32,6 +32,13 @@ from matplotlib.colors import TwoSlopeNorm
 import matplotlib.patheffects as pe
 
 SRC = Path(__file__).resolve().parent
+_REPO_ROOT = str(SRC.parent)
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from nqo_core.models import build_blg_4band_si
+from nqo_core.operators import project_operator_to_realspace, symmetric_gauge_basis
+from nqo_core.quantum_kinetic import eval_realspace_flank_densities
 
 N_OSC = 64
 HBAR = 1.054571817e-34
@@ -51,112 +58,38 @@ SLATE = "#475569"
 
 
 def build_blg_continuum(tau: int, sB: int, v3_ratio: float = V3_RATIO, n_osc: int = N_OSC):
-    """Exact four-band Bernal BLG Landau Hamiltonian Eq. (C1) with paired-quadruplet cutoff."""
-    l_B = np.sqrt(HBAR / (E_CHG * B_TESLA))
-    e0 = (HBAR * V_F / l_B) / E_CHG  # eV
-
-    a = np.zeros((n_osc, n_osc), dtype=complex)
-    for nu in range(n_osc - 1):
-        a[nu, nu + 1] = np.sqrt(nu + 1.0)
-    ad = a.conj().T
-
-    if sB == +1:
-        Pi_m = np.sqrt(2.0) * a
-        Pi_p = np.sqrt(2.0) * ad
-    else:
-        Pi_p = np.sqrt(2.0) * a
-        Pi_m = np.sqrt(2.0) * ad
-
-    Pi_x = 0.5 * (Pi_p + Pi_m)
-    Pi_y = -0.5j * (Pi_p - Pi_m)
-    eta_x_orb = +sB * Pi_y
-    eta_y_orb = -sB * Pi_x
-
-    pi_t = tau * Pi_x + 1j * Pi_y
-    pi_td = pi_t.conj().T
-
-    dim = 4 * n_osc
-    H = np.zeros((dim, dim), dtype=complex)
-    for s, val in enumerate((+0.5 * U0_EV, -0.5 * U0_EV, -0.5 * U0_EV, +0.5 * U0_EV)):
-        H[s * n_osc:(s + 1) * n_osc, s * n_osc:(s + 1) * n_osc] = val * np.eye(n_osc)
-
-    H[0:n_osc, n_osc:2 * n_osc] = (v3_ratio * e0) * pi_td
-    H[n_osc:2 * n_osc, 0:n_osc] = (v3_ratio * e0) * pi_t
-    H[0:n_osc, 3 * n_osc:4 * n_osc] = e0 * pi_t
-    H[3 * n_osc:4 * n_osc, 0:n_osc] = e0 * pi_td
-    H[n_osc:2 * n_osc, 2 * n_osc:3 * n_osc] = e0 * pi_td
-    H[2 * n_osc:3 * n_osc, n_osc:2 * n_osc] = e0 * pi_t
-    H[2 * n_osc:3 * n_osc, 3 * n_osc:4 * n_osc] = GAMMA_1 * np.eye(n_osc)
-    H[3 * n_osc:4 * n_osc, 2 * n_osc:3 * n_osc] = GAMMA_1 * np.eye(n_osc)
-
-    # Paired-quadruplet truncation removing the 4 unpaired UV boundary orbitals (0 spurious zero modes)
-    if tau * sB == +1:
-        drop = {n_osc + n_osc - 2, n_osc + n_osc - 1, 2 * n_osc + n_osc - 1, 3 * n_osc + n_osc - 1}
-    else:
-        drop = {n_osc - 2, n_osc - 1, 2 * n_osc + n_osc - 1, 3 * n_osc + n_osc - 1}
-    keep = [i for i in range(dim) if i not in drop]
-
-    H = H[np.ix_(keep, keep)]
-    eye4 = np.eye(4, dtype=complex)
-    eta_x = np.kron(eye4, eta_x_orb)[np.ix_(keep, keep)]
-    eta_y = np.kron(eye4, eta_y_orb)[np.ix_(keep, keep)]
-    evals, evecs = np.linalg.eigh(H)
-    return evals, evecs, eta_x, eta_y, keep
+    """Delegate four-band Bernal BLG Landau Hamiltonian [End Matter Eq. (C1)] to ``nqo_core``."""
+    sys_b = build_blg_4band_si(
+        n_osc=n_osc,
+        v3_ratio=v3_ratio,
+        gamma1=GAMMA_1,
+        U0=U0_EV,
+        B_T=B_TESLA,
+        vF=V_F,
+        tau_v=tau,
+        sB=sB,
+        paired_cutoff=True,
+    )
+    return sys_b.evals, sys_b.evecs, sys_b.eta_x, sys_b.eta_y, sys_b.keep
 
 
 def osc_basis_grid(X: np.ndarray, Y: np.ndarray, sB: int, n_osc: int = N_OSC):
-    r = np.hypot(X, Y)
-    th = np.arctan2(Y, X)
-    r2 = r * r
-    phis = np.zeros((n_osc,) + X.shape, dtype=complex)
-    for nu in range(n_osc):
-        if nu == 0:
-            R_nu = np.exp(-0.25 * r2) / np.sqrt(2.0 * np.pi)
-        else:
-            log_R = (
-                -0.5 * np.log(2.0 * np.pi)
-                - 0.5 * gammaln(nu + 1.0)
-                + nu * np.log(np.maximum(r, 1e-30) / np.sqrt(2.0))
-                - 0.25 * r2
-            )
-            R_nu = np.exp(log_R)
-        phis[nu] = (1j ** nu) * np.exp(1j * sB * nu * th) * R_nu
-    return phis
+    """Delegate symmetric-gauge m = 0 basis grid to ``nqo_core``."""
+    return symmetric_gauge_basis(X, Y, n_osc=n_osc, sB=sB, lB=1.0)
 
 
 def op_to_realspace(O_red: np.ndarray, keep: list[int], phis: np.ndarray, n_osc: int = N_OSC):
-    dim = 4 * n_osc
-    O_full = np.zeros((dim, dim), dtype=complex)
-    O_full[np.ix_(keep, keep)] = O_red
-    O_orb = sum(O_full[s * n_osc:(s + 1) * n_osc, s * n_osc:(s + 1) * n_osc] for s in range(4))
-    return np.einsum("mn,mxy,nxy->xy", O_orb, phis, phis.conj(), optimize=True).real
+    """Delegate real-space density projection to ``nqo_core``."""
+    return project_operator_to_realspace(O_red, keep, phis, n_internal=4, n_osc=n_osc)
 
 
 def eval_flank(evals, U, eta_op, keep, phis, E0, hwc, tG):
-    gamma = tG * hwc
-    mu = E0 - min(0.58 * gamma, 0.25 * hwc)
-    e2 = eta_op @ eta_op
-
-    def ops(E):
-        Gr_d = 1.0 / (E - evals + 1j * gamma)
-        Ga_d = Gr_d.conj()
-        A_d = (gamma / np.pi) * (Gr_d * Ga_d).real
-        Gr = (U * Gr_d) @ U.conj().T
-        Ga = (U * Ga_d) @ U.conj().T
-        A0 = (U * A_d) @ U.conj().T
-        return 0.5 * (e2 @ A0 + A0 @ e2), (gamma / np.pi) * (Gr @ e2 @ Ga)
-
-    dE = 1e-6
-    ip, fp = ops(mu + dE)
-    im, fm = ops(mu - dE)
-    O_inj = (ip - im) / (2.0 * dE)
-    O_F = (fp - fm) / (2.0 * dE)
-
-    r_inj = op_to_realspace(O_inj, keep, phis)
-    r_F = op_to_realspace(O_F, keep, phis)
-    val_inj = float(np.real(np.trace(eta_op @ O_inj)))
-    val_F = float(np.real(np.trace(eta_op @ O_F)))
-    return r_inj, r_F, val_inj, val_F
+    """Delegate rising-flank local-filling vs steady-state kernels to ``nqo_core``."""
+    res = eval_realspace_flank_densities(
+        evals, U, eta_op, keep, phis, n_internal=4, n_osc=N_OSC,
+        E_level=E0, hwc=hwc, tilde_Gamma=tG, dE=1e-6,
+    )
+    return res["rho_inj"], res["rho_F"], res["eta_inj"], res["eta_F"]
 
 
 def draw_panel(ax, X, Y, Z, rho_eq, norm, title, panel_tag, arrow_vec=None, ghost_vec=None,

@@ -228,12 +228,14 @@ def export(fig,key,preview_dir):
 
 
 def source_hashes():
-    files=[ROOT/'manuscript_triangular_nqo.tex',*SRC.glob('plot_figS*.py'),
-           Path(__file__),*SRC.glob('solver_*.py'),
+    files=[ROOT/'manuscript_triangular_nqo.tex',
+           *sorted((ROOT/'nqo_core').glob('*.py')),
+           *sorted(SRC.glob('plot_figS*.py')),
+           Path(__file__),*sorted(SRC.glob('solver_*.py')),
            SRC/'plot_fig1_landau_mechanism.py',
            SRC/'plot_fig2_dirac_exp.py',SRC/'plot_fig3_bilayer_graphene.py',
            SRC/'plot_fig4_endmatter_rho.py',
-           *SRC.glob('data/fig*.npz')]
+           *sorted(SRC.glob('data/fig*.npz'))]
     return {str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest()
             for p in files if p.exists()}
 

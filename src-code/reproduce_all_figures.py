@@ -12,7 +12,7 @@ archives inside `src-code/data/`.
 
 Usage:
   python3 src-code/reproduce_all_figures.py           # reproduce all 12 figures + PPTX
-  python3 src-code/reproduce_all_figures.py --main    # reproduce only the 4 PRL main-text / End Matter figures
+  python3 src-code/reproduce_all_figures.py --main    # reproduce only the 4 main-text / End Matter figures
 """
 from __future__ import annotations
 

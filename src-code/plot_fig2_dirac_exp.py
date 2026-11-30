@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 r"""
 Generate Single-Column 2x2 Figure 2 (`figures/fig2_dirac_exp.pdf` & `.svg`)
-in APS PRL single-column format (3.42 in x 3.12 in):
+in single-column format (3.42 in x 3.12 in):
   (a) Continuous crossover from smooth p=0 semiclassical Boltzmann background to
       three-step Landau-level quantum oscillations across -8..+8 T for
       both B_z-odd (phi=0 deg) and B_z-even (phi=30 deg) channels.
   (b) Direct benchmark of oscillatory conductivity \Delta\sigma_\parallel^{(2)}(1/B_z)
-      at \phi=30 deg across three methods: exact Landau-loop sum [Eq. (2)],
-      analytical NLLK formula [Eq. (3)], and self-consistent Born approximation (SCBA).
+      at \phi=30 deg across three methods: exact Landau-loop sum [Eq. (3)],
+      analytical NLLK formula [Eq. (6)], and self-consistent Born approximation (SCBA).
   (c) Unified three-axis comparison of normalized second-harmonic resistance
       waveforms \Delta R_{2\omega} / R_{2\omega,bg} vs 1/B_z along \bar{\Gamma}\bar{M} (30 deg),
       \bar{\Gamma}\bar{K} (60 deg), and \bar{\Gamma}\bar{M}' (90 deg) in alpha-Sn(111)

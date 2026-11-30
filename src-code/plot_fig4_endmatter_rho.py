@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Production script for PRL End Matter Figure 4 (native double-column: 178 x 88 mm).
+"""Production script for End Matter Figure 4 (native two-column width: 178 x 86 mm).
 Exact real-space quantum verification of Main Fig. 1(b,c) and Eqs. (1)-(2)
 for the hexagonally warped Dirac surface state Eq. (8) (n = 4, rising flank A'_4 > 0,
 lambda_w = +0.042 in natural units e = hbar = v_F = |B_z| = 1, paired-doublet cutoff N_osc = 22):
@@ -19,8 +19,8 @@ lambda_w = +0.042 in natural units e = hbar = v_F = |B_z| = 1, paired-doublet cu
 from __future__ import annotations
 
 from pathlib import Path
+import sys
 import numpy as np
-from scipy.special import gammaln
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -30,6 +30,13 @@ import matplotlib.patheffects as pe
 import pymupdf as fitz
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from nqo_core.models import build_warped_dirac_system
+from nqo_core.operators import project_operator_to_realspace, symmetric_gauge_basis
+from nqo_core.quantum_kinetic import eval_realspace_flank_densities
+
 OUT_DIR = ROOT_DIR / "figures"
 OUT_ARC_PDF = OUT_DIR / "fig4_quantum_rho_evolution.pdf"
 OUT_ARC_SVG = OUT_DIR / "fig4_quantum_rho_evolution.svg"
@@ -64,97 +71,28 @@ HALO = [pe.Stroke(linewidth=1.8, foreground="white"), pe.Normal()]
 
 
 def build_dirac_system(sB: int, lam_w: float):
-    dim = 2 * N_OSC
-    a = np.zeros((N_OSC, N_OSC), dtype=complex)
-    for nu in range(N_OSC - 1):
-        a[nu, nu + 1] = np.sqrt(nu + 1.0)
-    ad = a.conj().T
-
-    if sB == +1:
-        Pi_m = np.sqrt(2.0) * a
-        Pi_p = np.sqrt(2.0) * ad
-    else:
-        Pi_p = np.sqrt(2.0) * a
-        Pi_m = np.sqrt(2.0) * ad
-
-    Pi_x = 0.5 * (Pi_p + Pi_m)
-    Pi_y = -0.5j * (Pi_p - Pi_m)
-    eta_x_orb = +sB * Pi_y
-    eta_y_orb = -sB * Pi_x
-
-    H = np.zeros((dim, dim), dtype=complex)
-    H[:N_OSC, N_OSC:] = -1j * Pi_m
-    H[N_OSC:, :N_OSC] = +1j * Pi_p
-    Hw_orb = 0.5 * lam_w * (Pi_p @ Pi_p @ Pi_p + Pi_m @ Pi_m @ Pi_m)
-    H[:N_OSC, :N_OSC] += Hw_orb
-    H[N_OSC:, N_OSC:] -= Hw_orb
-
-    # Paired-doublet truncation removing unpaired top spinor component
-    drop = (N_OSC - 1) if sB == +1 else (2 * N_OSC - 1)
-    keep = [i for i in range(dim) if i != drop]
-
-    H = H[np.ix_(keep, keep)]
-    eta_x = np.block([[eta_x_orb, np.zeros_like(eta_x_orb)],
-                      [np.zeros_like(eta_x_orb), eta_x_orb]])[np.ix_(keep, keep)]
-    eta_y = np.block([[eta_y_orb, np.zeros_like(eta_y_orb)],
-                      [np.zeros_like(eta_y_orb), eta_y_orb]])[np.ix_(keep, keep)]
-    evals, evecs = np.linalg.eigh(H)
-    return evals, evecs, eta_x, eta_y, keep
+    """Delegate paired-doublet warped Dirac eigensystem to ``nqo_core``."""
+    sys_d = build_warped_dirac_system(n_osc=N_OSC, lam_w=lam_w, sB=sB, B=1.0, paired_cutoff=True)
+    return sys_d.evals, sys_d.evecs, sys_d.eta_x, sys_d.eta_y, sys_d.keep
 
 
 def osc_basis_grid(X: np.ndarray, Y: np.ndarray, sB: int):
-    r = np.hypot(X, Y)
-    th = np.arctan2(Y, X)
-    r2 = r * r
-    phis = np.zeros((N_OSC,) + X.shape, dtype=complex)
-    for nu in range(N_OSC):
-        if nu == 0:
-            R_nu = np.exp(-0.25 * r2) / np.sqrt(2.0 * np.pi)
-        else:
-            log_R = (
-                -0.5 * np.log(2.0 * np.pi)
-                - 0.5 * gammaln(nu + 1.0)
-                + nu * np.log(np.maximum(r, 1e-30) / np.sqrt(2.0))
-                - 0.25 * r2
-            )
-            R_nu = np.exp(log_R)
-        phis[nu] = (1j ** nu) * np.exp(1j * sB * nu * th) * R_nu
-    return phis
+    """Delegate symmetric-gauge m = 0 basis grid to ``nqo_core``."""
+    return symmetric_gauge_basis(X, Y, n_osc=N_OSC, sB=sB, lB=1.0)
 
 
 def op_to_realspace(O_red, keep, phis):
-    dim = 2 * N_OSC
-    O_full = np.zeros((dim, dim), dtype=complex)
-    O_full[np.ix_(keep, keep)] = O_red
-    O_orb = O_full[:N_OSC, :N_OSC] + O_full[N_OSC:, N_OSC:]
-    return np.einsum("mn,mxy,nxy->xy", O_orb, phis, phis.conj(), optimize=True).real
+    """Delegate real-space density projection to ``nqo_core``."""
+    return project_operator_to_realspace(O_red, keep, phis, n_internal=2, n_osc=N_OSC)
 
 
 def eval_flank(evals, U, eta_op, keep, phis, E4, hwc, tG):
-    gamma = tG * hwc
-    mu = E4 - min(0.58 * gamma, 0.25 * hwc)
-    e2 = eta_op @ eta_op
-
-    def ops(E):
-        Gr_d = 1.0 / (E - evals + 1j * gamma)
-        Ga_d = Gr_d.conj()
-        A_d = (gamma / np.pi) * (Gr_d * Ga_d).real
-        Gr = (U * Gr_d) @ U.conj().T
-        Ga = (U * Ga_d) @ U.conj().T
-        A0 = (U * A_d) @ U.conj().T
-        return 0.5 * (e2 @ A0 + A0 @ e2), (gamma / np.pi) * (Gr @ e2 @ Ga)
-
-    dE = 1e-4
-    ip, fp = ops(mu + dE)
-    im, fm = ops(mu - dE)
-    O_inj = (ip - im) / (2.0 * dE)
-    O_F = (fp - fm) / (2.0 * dE)
-
-    r_inj = op_to_realspace(O_inj, keep, phis)
-    r_F = op_to_realspace(O_F, keep, phis)
-    val_inj = float(np.real(np.trace(eta_op @ O_inj)))
-    val_F = float(np.real(np.trace(eta_op @ O_F)))
-    return r_inj, r_F, val_inj, val_F
+    """Delegate rising-flank local-filling vs steady-state kernels to ``nqo_core``."""
+    res = eval_realspace_flank_densities(
+        evals, U, eta_op, keep, phis, n_internal=2, n_osc=N_OSC,
+        E_level=E4, hwc=hwc, tilde_Gamma=tG, dE=1e-4,
+    )
+    return res["rho_inj"], res["rho_F"], res["eta_inj"], res["eta_F"]
 
 
 def draw_panel(ax, X, Y, Z, rho_eq, norm, title, panel_tag, arrow_vec=None, ghost_vec=None,
@@ -301,7 +239,7 @@ def main():
     print(f"E||y ratios <y>_F/<y>_inj: tG=0.06 -> {rat_06:+.3f}, 0.35 -> {rat_35:+.3f}, 1.20 -> {rat_120:+.3f}")
     print(f"E||x <x>_inj={rx_p35[2]:+.1e}; chi_o/chi_e: (+Bz,0.06)={ch_p06:+.3f}, (+Bz,0.35)={ch_p35:+.3f}, (-Bz,0.35)={ch_m35:+.3f}")
 
-    # Native PRL double-column: 178 x 86 mm
+    # Native two-column width: 178 x 86 mm
     W_IN, H_IN = 178.0 / 25.4, 86.0 / 25.4
     fig = plt.figure(figsize=(W_IN, H_IN), dpi=300)
     fig.patch.set_facecolor("white")

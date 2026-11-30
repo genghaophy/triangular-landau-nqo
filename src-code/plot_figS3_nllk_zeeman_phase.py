@@ -1,10 +1,11 @@
-"""Finite-basis TI dipole-loop calculations and analytical NLLK benchmark [Eq. (7)].
+"""Finite-basis TI dipole-loop calculations and analytical NLLK benchmark [Eq. (6)].
 
 All calculations in this module use dimensionless units e=hbar=v_F=1.
 No amplitude, frequency, phase, or sign is fitted to the exact calculation.
 """
 from pathlib import Path
 import json
+import sys
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap
@@ -12,6 +13,14 @@ from scipy.signal import savgol_filter
 plt.rcParams['legend.frameon']=False
 
 SRC = Path(__file__).resolve().parent
+_REPO_ROOT = str(SRC.parent)
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from nqo_core.models import build_warped_dirac_system
+from nqo_core.nllk import lifshitz_kosevich_thermal as thermal
+from nqo_core.nllk import nllk_dirac_dimensionless
+from nqo_core.quantum_kinetic import dipole_loop_sigma2
 CACHE = SRC / 'data' / 'figS3_nllk_zeeman_cache.npz'
 MU = np.sqrt(80.)
 FREQUENCY = MU**2/2
@@ -29,56 +38,25 @@ HOUSE_DIV_CMAP = LinearSegmentedColormap.from_list(
 )
 
 
-def thermal(x):
-    x = np.asarray(x)
-    return np.divide(x, np.sinh(np.clip(x, 0., 700.)),
-                     out=np.ones_like(x, dtype=float), where=abs(x)>1e-10)
-
-
 def nllk(invB, temperature=0., gamma=.04, zeta=0., phi=0., pmax=24):
-    """Exact Eq. (6) in e=hbar=vF=1, with kappa=0 and lambda fixed."""
-    invB = np.asarray(invB)
-    B = 1/invB
-    sB = np.sign(B)
-    hw = np.abs(B)/MU
-    g = gamma/hw
-    lamT = 2*np.pi**2*temperature/hw
-    value = np.zeros_like(B, dtype=float)
-    for p in range(1, pmax+1):
-        kp = 1.5*B**2*p*LAMBDA*(1-zeta)*g/(hw**4*(1+g*g)*(1+4*g*g))
-        ang = sB*g*np.cos(3*phi)+(1+2*g*g)*np.sin(3*phi)
-        phase = 2*np.pi*p*FREQUENCY*np.abs(invB)
-        value -= thermal(p*lamT)*np.exp(-2*np.pi*p*g)*kp*ang*np.sin(phase)
-    return value
+    """Exact Main Text Eqs. (6) & (9) in e=hbar=vF=1, delegated to ``nqo_core``."""
+    return nllk_dirac_dimensionless(
+        invB, mu=float(MU), lam_w=LAMBDA, temperature=temperature,
+        gamma=gamma, zeta=zeta, phi=phi, pmax=pmax,
+    )
 
 
 def ti_dipoles(B, nll=NLL):
-    """Full two-band Peierls Hamiltonian; no intraband projection."""
-    a = np.diag(np.sqrt(np.arange(1,nll)),1).astype(complex)
-    pp, pm = np.sqrt(2*B)*a.conj().T, np.sqrt(2*B)*a
-    px, py = (pp+pm)/2, (pp-pm)/(2j)
-    sx = np.array([[0,1],[1,0]],complex)
-    sy = np.array([[0,-1j],[1j,0]],complex)
-    sz = np.diag([1.,-1.])
-    H = np.kron(px,sy)-np.kron(py,sx)+.5*LAMBDA*np.kron(pp@pp@pp+pm@pm@pm,sz)
-    ep = -1j*np.sqrt(2/B)*a.conj().T
-    E,U = np.linalg.eigh(H)
-    ex = U.conj().T@np.kron((ep+ep.conj().T)/2,np.eye(2))@U
-    return E,ex
+    """Full two-band Peierls Hamiltonian [Main Text Eq. (8)], delegated to ``nqo_core``."""
+    sys_d = build_warped_dirac_system(
+        n_osc=nll, lam_w=LAMBDA, sB=+1, B=float(B), paired_cutoff=False
+    )
+    return sys_d.evals, sys_d.eta_eigenbasis(0.0)
 
 
 def spectral_loop(E, eta, B, nodes, gamma):
-    """Complete finite-basis Eq. (5), contracted before the energy integral."""
-    P = (eta@eta)*eta.T
-    result = []
-    for energy in nodes:
-        eps = energy-E+1j*gamma
-        d = 1/eps
-        R = eta*d[None,:]
-        loop = (2*eps*(P@d)-2*eps**2*np.sum((R@R)*eta.T,axis=1)
-                +eps**2*(P.T@(d*d)))
-        result.append(B/(2*np.pi)*np.dot(-d.imag/np.pi,loop.imag))
-    return np.asarray(result)
+    """Complete finite-basis Main Text Eq. (3) loop, delegated to ``nqo_core``."""
+    return np.asarray(dipole_loop_sigma2(E, eta, float(B), nodes, float(gamma)))
 
 
 def exact_at_field(B, nll=NLL):
@@ -99,7 +77,7 @@ def compute():
     for i,x in enumerate(invB):
         values.append(exact_at_field(1/x))
         if i%40==0:
-            print(f'S3 full two-band Eq. (5): {i+1}/{len(invB)} fields',flush=True)
+            print(f'S3 full two-band Eq. (3): {i+1}/{len(invB)} fields',flush=True)
     values=np.asarray(values).T
     # Common linear high-pass operator: five oscillation periods, cubic smooth
     # background, applied identically to numerical and analytical traces.
