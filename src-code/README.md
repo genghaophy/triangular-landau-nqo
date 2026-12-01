@@ -3,7 +3,8 @@
 Code and precomputed numerical archives accompanying the manuscript:
 
 > **Nonlinear Quantum Oscillations from Triangular Landau Orbits**  
-> H. Geng, G. Y. Qi, K. X. Jia, L. Sheng, and D. Y. Xing
+> H. Geng, G. Y. Qi, K. X. Jia, L. Sheng, and D. Y. Xing  
+> Preprint: [arXiv:2611.39718](https://arxiv.org/abs/2611.39718)
 
 > **Looking for clean, standalone core algorithms?**  
 > See [`../nqo_core/`](../nqo_core/README.md) and [`../ALGORITHM_GUIDE.md`](../ALGORITHM_GUIDE.md). The live verification, real-space evolution, NLLK, Hall-inversion, and projected SCBA scripts below (`verify_tableS4_gamma_decomposition.py`, `plot_fig4_endmatter_rho.py`, `plot_figS8_blg_quantum_rho.py`, `plot_figS3_nllk_zeeman_phase.py`, `plot_figS4_hall_rotation_scba.py`, `solver_hall_resistivity.py`) delegate their core physics directly to `nqo_core/`, while preserving every script name cited in Supplemental Material Table S7 and every `.npz` cache provenance hash.

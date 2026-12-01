@@ -3,7 +3,8 @@
 This document maps the core theoretical equations in the manuscript
 
 > **Nonlinear Quantum Oscillations from Triangular Landau Orbits**  
-> H. Geng, G. Y. Qi, K. X. Jia, L. Sheng, and D. Y. Xing
+> H. Geng, G. Y. Qi, K. X. Jia, L. Sheng, and D. Y. Xing  
+> Preprint: [arXiv:2611.39718](https://arxiv.org/abs/2611.39718)
 
 to their modular Python implementations in [`nqo_core/`](nqo_core/) and clarifies which specialized full-scale solvers remain in [`src-code/`](src-code/).
 

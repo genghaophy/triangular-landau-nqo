@@ -3,7 +3,8 @@
 Clean, standalone, plotting-free implementation of the core continuum Landau-level algorithms for:
 
 > **Nonlinear Quantum Oscillations from Triangular Landau Orbits**  
-> H. Geng, G. Y. Qi, K. X. Jia, L. Sheng, and D. Y. Xing
+> H. Geng, G. Y. Qi, K. X. Jia, L. Sheng, and D. Y. Xing  
+> Preprint: [arXiv:2611.39718](https://arxiv.org/abs/2611.39718)
 
 For the equation-by-equation mathematical map and full coverage table (including lattice and Boltzmann solvers in `src-code/`), see [`../ALGORITHM_GUIDE.md`](../ALGORITHM_GUIDE.md).
 

@@ -1,9 +1,12 @@
 # Triangular Landau Orbits & Nonlinear Quantum Oscillations (`triangular-landau-nqo`)
 
+[![arXiv](https://img.shields.io/badge/arXiv-2611.39718-b31b1b.svg)](https://arxiv.org/abs/2611.39718)
+
 Core microscopic algorithms, physical unit tests, figure-reproduction scripts, and processed numerical archives accompanying the manuscript:
 
 > **Nonlinear Quantum Oscillations from Triangular Landau Orbits**  
-> H. Geng, G. Y. Qi, K. X. Jia, L. Sheng, and D. Y. Xing
+> H. Geng, G. Y. Qi, K. X. Jia, L. Sheng, and D. Y. Xing  
+> Preprint: [arXiv:2611.39718](https://arxiv.org/abs/2611.39718) (`cond-mat.mes-hall`)
 
 This repository implements the length-gauge quantum Liouville theory, generalized Landau-level parity selection rules, closed-form nonlinear Lifshitz--Kosevich (NLLK) analytics, self-consistent Born approximation (SCBA) disorder checks, semiclassical Boltzmann benchmarks, and real-space Peierls tight-binding simulations for both warped topological Dirac surface states ($\alpha\text{-Sn}(111)$) and spinless gated Bernal bilayer graphene.
 
@@ -119,3 +122,21 @@ python3 src-code/reproduce_all_figures.py --main
 | **Fig. S6** | Continuum BLG valley-resolved triangular states & gate-parity switching | `plot_figS6_blg_valleys_parity.py` | `solver_blg_continuum_landau.py`, `data/figS6_blg_valleys_cache.npz` |
 | **Fig. S7** | Open-disk BLG impurity-pinned triangular LDOS & octupole locking | `plot_figS7_blg_impurity_ldos.py` | Shift-invert Arnoldi tight-binding disk solver, `data/figS7_blg_impurity_ldos_cache.npz` |
 | **Fig. S8** | Purely triangular BLG real-space local-filling vs.\ steady-state evolution | `plot_figS8_blg_quantum_rho.py` | `nqo_core.models`, `nqo_core.operators`, `nqo_core.quantum_kinetic` ($N_{\mathrm{osc}}=64$, $E=88.81\;\mathrm{meV}$) |
+
+---
+
+## Citation
+
+If you use this codebase or datasets in your research, please cite:
+
+```bibtex
+@misc{Geng2026TriangularNQO,
+  title         = {Nonlinear Quantum Oscillations from Triangular {Landau} Orbits},
+  author        = {Geng, H. and Qi, G. Y. and Jia, K. X. and Sheng, L. and Xing, D. Y.},
+  year          = {2026},
+  eprint        = {2611.39718},
+  archivePrefix = {arXiv},
+  primaryClass  = {cond-mat.mes-hall},
+  url           = {https://arxiv.org/abs/2611.39718}
+}
+```
